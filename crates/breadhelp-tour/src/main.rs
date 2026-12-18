@@ -13,6 +13,7 @@
 //! `HANDLES_COMMAND_LINE` over D-Bus), so events land in the running tour.
 //! The process exits when no tour is on screen.
 
+mod breadbug;
 mod markdown_render;
 mod theme;
 mod tour;
@@ -44,6 +45,11 @@ fn parse(args: &[std::ffi::OsString]) -> Action {
 }
 
 fn main() {
+    breadbug::enable(
+        "help",
+        breadbug::normal_options(env!("CARGO_PKG_VERSION")),
+        "BREADHELP_TOUR_TEST_PANIC_AFTER_TICKS",
+    );
     // Distinct from the help window's `com.breadway.breadhelp`, so the two
     // never claim each other's D-Bus name.
     let app = gtk4::Application::builder()

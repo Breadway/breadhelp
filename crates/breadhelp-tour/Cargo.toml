@@ -15,6 +15,12 @@ gdk4 = "0.11"
 gtk4-layer-shell = "0.8"
 glib = "0.22"
 bread-theme = { git = "https://git.breadway.dev/Breadway/bread-ecosystem", tag = "v0.8.0", features = ["gtk"] }
+# breadbug reporting: same client hook as the other bread apps, using the
+# gtk feature for the GLib heartbeat tick.
+bread-utils = { git = "https://git.breadway.dev/Breadway/bread-ecosystem", tag = "v0.8.2", features = ["bread-client", "gtk"] }
+
+[dev-dependencies]
+serde_json = "1"
 
 # Keep line tables in release builds so breadbug can resolve crash frames to
 # file and line. The shipped binaries are stripped after the symbols are

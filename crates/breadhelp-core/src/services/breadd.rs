@@ -21,7 +21,7 @@ const FLUSH_BEFORE_EXIT: Duration = Duration::from_millis(300);
 fn emit(event: &'static str, data: serde_json::Value, wait: Option<Duration>) {
     let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
     let spawned = std::thread::Builder::new().name("bread-emit".into()).spawn(move || {
-        BreadClient::connect(APP_ID).emit(event, data);
+        BreadClient::connect_without_bug_reporting(APP_ID).emit(event, data);
         let _ = done_tx.send(());
     });
     if let (Ok(_), Some(wait)) = (spawned, wait) {

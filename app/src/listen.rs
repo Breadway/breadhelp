@@ -12,7 +12,7 @@ use breadhelp_core::services::breadd::APP_ID;
 /// breadd being absent is not an error: [`BreadClient::subscribe`] reconnects
 /// with backoff, and `on_event` simply isn't called until the daemon is up.
 pub fn run() {
-    let client = BreadClient::connect(APP_ID);
+    let client = BreadClient::connect_without_bug_reporting(APP_ID);
     if client.health().is_none() {
         eprintln!(
             "breadhelp: breadd unreachable; command subscription will connect when it comes back"
@@ -25,7 +25,8 @@ pub fn run() {
 
     eprintln!("breadhelp: listening for bread.command.help.**");
     loop {
-        std::thread::park();
+        crate::breadbug::tick();
+        std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }
 
@@ -48,7 +49,7 @@ fn handle_open() {
     // Same as launching from the app menu: the single-instance plugin hands
     // this to an already-running help window, else it starts one.
     let result = spawn_self();
-    let client = BreadClient::connect(APP_ID);
+    let client = BreadClient::connect_without_bug_reporting(APP_ID);
     match result {
         Ok(_) => client.emit("bread.help.open.done", serde_json::json!({})),
         Err(e) => {
@@ -67,7 +68,7 @@ fn handle_unload() {
     let exe = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("breadhelp"));
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("--unload");
-    let client = BreadClient::connect(APP_ID);
+    let client = BreadClient::connect_without_bug_reporting(APP_ID);
     match breadhelp_core::services::exec::spawn_detached(cmd) {
         Ok(()) => client.emit("bread.help.unload.done", serde_json::json!({})),
         Err(e) => client.emit("bread.help.unload.failed", serde_json::json!({ "error": e.to_string() })),
