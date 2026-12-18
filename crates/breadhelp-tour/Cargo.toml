@@ -15,3 +15,9 @@ gdk4 = "0.11"
 gtk4-layer-shell = "0.8"
 glib = "0.22"
 bread-theme = { git = "https://git.breadway.dev/Breadway/bread-ecosystem", tag = "v0.8.0", features = ["gtk"] }
+
+# Keep line tables in release builds so breadbug can resolve crash frames to
+# file and line. The shipped binaries are stripped after the symbols are
+# published (see ci/publish-symbols.sh), so users do not download them.
+[profile.release]
+debug = "line-tables-only"

@@ -37,3 +37,9 @@ bread-utils = { git = "https://git.breadway.dev/Breadway/bread-ecosystem", tag =
 # Shared ecosystem theming: the same wallpaper palette bos-settings and the
 # GTK bread apps use, so this looks like part of the same desktop.
 bread-theme = { git = "https://git.breadway.dev/Breadway/bread-ecosystem", tag = "v0.8.0" }
+
+# Keep line tables in release builds so breadbug can resolve crash frames to
+# file and line. The shipped binaries are stripped after the symbols are
+# published (see ci/publish-symbols.sh), so users do not download them.
+[profile.release]
+debug = "line-tables-only"
