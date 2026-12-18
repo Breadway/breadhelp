@@ -5,6 +5,7 @@
 //! Super + / (see `commands::window`). The guided tour is a separate GTK4
 //! binary, `breadhelp-tour`; `breadhelp_core::tourctl` is how the two meet.
 
+mod breadbug;
 mod cli;
 mod commands;
 mod listen;
@@ -18,6 +19,11 @@ use tauri::AppHandle;
 use commands::window::{self, UiState};
 
 pub fn main() {
+    breadbug::enable(
+        breadd::APP_ID,
+        breadbug::options(env!("CARGO_PKG_VERSION")),
+        "BREADHELP_TEST_PANIC_AFTER_TICKS",
+    );
     let args: Vec<String> = std::env::args().collect();
 
     // These never need a window. `--tour-event` in particular fires on every
@@ -141,9 +147,15 @@ pub fn main() {
             commands::setup::open_updates_tool,
             commands::setup::create_snapshot,
             commands::setup::finish_setup,
+            commands::frontend::report_frontend_error,
         ])
-        .run(tauri::generate_context!())
-        .expect("breadhelp: failed to start the help window");
+        .build(tauri::generate_context!())
+        .expect("breadhelp: failed to start the help window")
+        .run(|_app, event| {
+            if let tauri::RunEvent::MainEventsCleared = event {
+                breadbug::tick();
+            }
+        });
 }
 
 /// The checks in `main` decide most background-only calls before a window

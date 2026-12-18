@@ -15,6 +15,7 @@
 	import { refresh } from "$lib/data.svelte";
 	import { go, nav } from "$lib/nav.svelte";
 	import { initTheme } from "$lib/theme";
+	import { installFrontendErrorReporting, reportFrontendError } from "$lib/frontendErrors";
 	import "$lib/styles/app.css";
 
 	const VIEWS = { home: Home, keybinds: Keybinds, guides: Guides, fix: Fix } as const;
@@ -29,6 +30,7 @@
 	}
 
 	onMount(() => {
+		const stopErrorReporting = installFrontendErrorReporting();
 		initTheme();
 		api.prefs().then((p) => (nav.mode = p.mode));
 		// The page to land on is read with a command, not an event: an event
@@ -70,6 +72,7 @@
 		return () => {
 			unlisten.forEach((p) => p.then((f) => f()));
 			window.removeEventListener("keydown", onKey);
+			stopErrorReporting();
 		};
 	});
 
@@ -97,7 +100,11 @@
 		<Sidebar />
 		<main class="content" bind:this={content}>
 			<SuggestionBanner />
-			{#if View}<View />{/if}
+			{#if View}
+				<svelte:boundary onerror={(e) => reportFrontendError(e instanceof Error ? e.message : String(e), "svelte-boundary")}>
+					<View />
+				</svelte:boundary>
+			{/if}
 		</main>
 	</div>
 {/if}
