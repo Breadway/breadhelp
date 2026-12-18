@@ -38,10 +38,23 @@ jobs:
       - name: test
         run: bash ci/build.sh bash ci/test-all.sh --locked
 
+      - name: capture debug symbols
+        run: |
+          set -euo pipefail
+          mkdir -p symbols
+          cp target/release/breadhelp target/release/breadhelp-tour symbols/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: breadhelp-symbols
+          path: symbols/
+
       - name: stage artifacts
         run: |
           set -euo pipefail
           mkdir -p dist
+          cp "target/release/breadhelp" "dist/breadhelp.unstripped"
+          cp "target/release/breadhelp-tour" "dist/breadhelp-tour.unstripped"
           cp "target/release/breadhelp" "dist/breadhelp-x86_64"
           strip "dist/breadhelp-x86_64"
           sha256sum "dist/breadhelp-x86_64" | awk '{print $1}' > "dist/breadhelp-x86_64.sha256"
