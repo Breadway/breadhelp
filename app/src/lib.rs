@@ -8,6 +8,8 @@
 mod breadbug;
 mod cli;
 mod commands;
+#[cfg(test)]
+mod frontend_error_store_test;
 mod listen;
 mod screenshot;
 
