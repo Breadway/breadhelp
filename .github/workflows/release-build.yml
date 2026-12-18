@@ -34,7 +34,10 @@ jobs:
             echo "::error::ci/build.sh is missing; bakery release builds must go through the shared CI wrapper"
             exit 1
           fi
-          bash ci/build.sh cargo build --release --locked --target-dir target
+          bash ci/build.sh bash ci/build-all.sh --locked --target-dir target
+
+      - name: test
+        run: bash ci/build.sh bash ci/test-all.sh --locked
 
       - name: stage artifacts
         run: |
@@ -49,6 +52,7 @@ jobs:
           cp "packaging/breadhelp.desktop" dist/
           cp "LICENSE" dist/
           cp "bakery.toml" dist/
+          tar -czf dist/content.tar.gz -C . content
 
       - uses: actions/upload-artifact@v4
         with:

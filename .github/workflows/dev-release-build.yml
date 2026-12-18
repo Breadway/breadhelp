@@ -39,7 +39,9 @@ jobs:
           rm -rf "${ECOSYSTEM_CI_DIR}"
 
       - name: build
-        run: cd src && bash ci/build.sh cargo build --release --target-dir target
+        run: cd src && bash ci/build.sh bash ci/build-all.sh --target-dir target
+      - name: test
+        run: cd src && bash ci/build.sh bash ci/test-all.sh
 
       - name: stage artifacts
         run: |
@@ -55,6 +57,7 @@ jobs:
           cp "src/LICENSE" dist/
           cp "src/bakery.toml" dist/
           cp "src/dev-deps.lock.txt" dist/
+          tar -czf dist/content.tar.gz -C src content
 
       - uses: actions/upload-artifact@v4
         with:
