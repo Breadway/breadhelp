@@ -34,6 +34,13 @@ fn hotzone_namespace(namespace: &str) -> String {
     format!("{namespace}{PILL_HOTZONE_SUFFIX}")
 }
 
+/// Whether a layer goes by `namespace`. Knead's bars have the name of their
+/// monitor after it, as in `bread-shell eDP-1`.
+fn is_named(layer: &LayerClient, namespace: &str) -> bool {
+    let rest = layer.namespace.strip_prefix(namespace);
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+}
+
 /// Pick the layer that actually represents what the user can see for
 /// `namespace`.
 ///
@@ -44,7 +51,7 @@ fn hotzone_namespace(namespace: &str) -> String {
 /// surface if there is no usable hotzone (a third-party bar, or a Hyprland
 /// that reports no companion layer).
 pub fn pick_layer<'a>(layers: &'a [LayerClient], namespace: &str) -> Option<&'a LayerClient> {
-    let main = layers.iter().find(|l| l.namespace == namespace);
+    let main = layers.iter().find(|l| is_named(l, namespace));
     if let Some(layer) = main.filter(|l| l.y >= 0 && l.w > 0 && l.h > 0) {
         return Some(layer);
     }
@@ -66,7 +73,7 @@ fn has_layer(layers: &[LayerClient], namespace: &str) -> bool {
     let hotzone = hotzone_namespace(namespace);
     layers
         .iter()
-        .any(|l| l.namespace == namespace || l.namespace == hotzone)
+        .any(|l| is_named(l, namespace) || l.namespace == hotzone)
 }
 
 /// `None` means the target isn't on screen (app not launched yet, or a
@@ -160,6 +167,16 @@ mod tests {
         let layers = vec![layer("breadbar", 0, 1920, 32, "eDP-1")];
         let picked = pick_layer(&layers, "breadbar").unwrap();
         assert_eq!((picked.y, picked.w, picked.h), (0, 1920, 32));
+    }
+
+    #[test]
+    fn kneads_bar_is_found_by_the_start_of_its_name() {
+        let layers = vec![
+            layer("bread-shell-panel", 48, 700, 500, "eDP-1"),
+            layer("bread-shell eDP-1", 0, 1920, 40, "eDP-1"),
+        ];
+        assert_eq!(pick_layer(&layers, "bread-shell").unwrap().h, 40);
+        assert_eq!(pick_layer(&layers, "bread-shell-panel").unwrap().h, 500);
     }
 
     #[test]
