@@ -1,0 +1,40 @@
+# The guided tour in Knead, where the bar and the launcher belong to
+# bread-shell. Hyprland's is onboarding.toml. Keep the two in step.
+
+[[step]]
+id = "welcome"
+title = "Welcome to BOS"
+body = "This is a quick, hands-on tour of your desktop. Instead of just describing things, we'll point at the real thing on screen as we go."
+
+[[step]]
+id = "bar"
+title = "The bar"
+body = "This bar across the top of your screen always shows your workspace, the time, and quick status for network, volume, and battery. Click any icon on it to see more. If it hides itself when idle, move the pointer to the very top edge and it comes back."
+target_namespace = "bread-shell"
+
+[[step]]
+id = "search"
+title = "Opening apps"
+body = "Everything in BOS opens from search. Open it, start typing an app's name, and press Enter to launch it."
+target_namespace = "bread-shell-panel"
+launch = """knead msg '{"request":"do","action":"panel","open":"find"}'"""
+success_event = "layer-closed:bread-shell-panel"
+keybind = "super + space"
+confirmed_text = "Nice work. That was the real search, and you just used it."
+
+[[step]]
+id = "finish"
+title = "You're all set"
+body = "Those are the basics. Help is one key away whenever you want more: guides, keybinds and one-click fixes."
+
+[[step.shortcuts]]
+label = "Every keybind, any time"
+keybind = "super + /"
+
+[[step.shortcuts]]
+label = "Open any app"
+keybind = "super + space"
+
+[[step.shortcuts]]
+label = "Settings"
+keybind = "super + ,"

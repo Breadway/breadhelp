@@ -23,7 +23,13 @@ use std::time::Duration;
 /// instead of stacking on it. `hl.unbind` matches the combo string exactly, so
 /// other binds on the same key (for example a bare `F5` next to `SUPER+F5`) are
 /// left alone.
+///
+/// Knead takes the same bind over its own socket.
 pub fn rebind_temp(bind_value: &str) -> Result<(), String> {
+    if bread_utils::knead::is_running() {
+        let request = serde_json::json!({ "request": "bind", "bind": knead_bind(bind_value)? });
+        return bread_utils::knead::ask(&request).map(|_| ());
+    }
     let expr = bind_eval_expr(bind_value)?;
     let out = bread_utils::proc::run("hyprctl", &["eval", &expr], Duration::from_secs(3));
     let reply = out.stdout.trim();
@@ -58,6 +64,23 @@ fn lua_str(s: &str) -> String {
 /// Modifiers are separated by `_` or whitespace in the `<mods>` field and by
 /// ` + ` in `hl.bind`'s key string.
 fn bind_eval_expr(bind_value: &str) -> Result<String, String> {
+    let (mut combo, key, command) = parse_bind(bind_value)?;
+    combo.push(key);
+    let combo = lua_str(&combo.join(" + "));
+    Ok(format!(
+        "hl.unbind({combo}); hl.bind({combo}, hl.dsp.exec_cmd({}))",
+        lua_str(command)
+    ))
+}
+
+/// The same bind as an entry of `binds.json`, which is what Knead takes.
+fn knead_bind(bind_value: &str) -> Result<serde_json::Value, String> {
+    let (mods, key, command) = parse_bind(bind_value)?;
+    Ok(serde_json::json!({ "mods": mods, "key": key, "action": "exec", "command": command }))
+}
+
+/// The modifiers, the key and the command.
+fn parse_bind(bind_value: &str) -> Result<(Vec<&str>, &str, &str), String> {
     let mut parts = bind_value.splitn(4, ',');
     let mods = parts.next().unwrap_or("").trim();
     let key = parts.next().unwrap_or("").trim();
@@ -69,13 +92,8 @@ fn bind_eval_expr(bind_value: &str) -> Result<String, String> {
     if dispatcher != "exec" || args.is_empty() {
         return Err(format!("bind {bind_value:?}: only `exec,<command>` binds can be applied"));
     }
-    let mut combo: Vec<&str> = mods.split(|c: char| c == '_' || c.is_whitespace()).filter(|m| !m.is_empty()).collect();
-    combo.push(key);
-    let combo = lua_str(&combo.join(" + "));
-    Ok(format!(
-        "hl.unbind({combo}); hl.bind({combo}, hl.dsp.exec_cmd({}))",
-        lua_str(args)
-    ))
+    let mods = mods.split(|c: char| c == '_' || c.is_whitespace()).filter(|m| !m.is_empty()).collect();
+    Ok((mods, key, args))
 }
 
 #[derive(Debug, Deserialize)]
@@ -104,10 +122,10 @@ pub struct LayerClient {
     pub monitor: String,
 }
 
-fn query_json(cmd: &str) -> Option<serde_json::Value> {
-    // Timeout-guarded: an unresponsive hyprctl (Hyprland wedged/reloading)
-    // used to be able to block clients()/monitors()/layers() indefinitely.
-    bread_utils::proc::run_json("hyprctl", &["-j", cmd], std::time::Duration::from_secs(3))
+/// Asks Hyprland or Knead, whichever is running. It gives up on one that does
+/// not answer.
+fn query_json(query: &str) -> Option<serde_json::Value> {
+    bread_utils::hypr::request_json(&format!("j/{query}"))
 }
 
 pub fn clients() -> Vec<Client> {
@@ -157,7 +175,16 @@ pub fn layers() -> Vec<LayerClient> {
 
 #[cfg(test)]
 mod tests {
-    use super::bind_eval_expr;
+    use super::{bind_eval_expr, knead_bind};
+
+    #[test]
+    fn knead_gets_an_entry_of_binds_json() {
+        assert_eq!(
+            knead_bind("SUPER_SHIFT,U,exec,sh -c 'a, b'").unwrap(),
+            serde_json::json!({ "mods": ["SUPER", "SHIFT"], "key": "U", "action": "exec", "command": "sh -c 'a, b'" })
+        );
+        assert_eq!(knead_bind(",F5,exec,x").unwrap()["mods"], serde_json::json!([]));
+    }
 
     #[test]
     fn exec_bind_with_one_modifier() {

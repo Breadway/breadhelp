@@ -72,6 +72,8 @@ pub fn build(monitor: &gdk4::Monitor, rect: Option<Rect>, monitor_size: (i32, i3
     window.set_decorated(false);
     window.add_css_class("tour-window");
     window.init_layer_shell();
+    // Measure from the edge of the monitor, as targets are, and not from the bar.
+    window.set_exclusive_zone(-1);
     window.set_layer(Layer::Overlay);
     window.set_keyboard_mode(KeyboardMode::OnDemand);
     window.set_monitor(Some(monitor));
