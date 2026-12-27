@@ -1,6 +1,6 @@
 # Welcome to BOS
 
-BOS (the Bread Operating System) is a complete Hyprland desktop with the
+BOS (the Bread Operating System) is a complete desktop with the
 bread ecosystem preinstalled: a bar, a launcher, notes, Wi-Fi profiles, and a
 settings app that needs no config files.
 

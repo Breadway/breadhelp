@@ -116,7 +116,7 @@
 					{#if welcome}
 						<div class="welcome"><GuideBlocks blocks={welcome.blocks.slice(0, 4)} /></div>
 					{:else}
-						<p>BOS (the Bread Operating System) is a complete Hyprland desktop with the bread apps preinstalled. This short setup gets the clock, network and updates in place.</p>
+						<p>BOS (the Bread Operating System) is a complete desktop with the bread apps preinstalled. This short setup gets the clock, network and updates in place.</p>
 					{/if}
 				{:else if step === 1}
 					{#if !setup || setup.timezones.length === 0}
