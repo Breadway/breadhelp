@@ -10,7 +10,8 @@ Scope: this file covers *repo hygiene*: branching, remotes, CI, cleanup. It is n
 - Short-lived work: `feature/<name>` or `fix/<name>` off `main`.
 
 ## Remotes
-- `origin`: Forgejo on Hestia only (`ssh://git@100.66.238.26:2222/Breadway/breadhelp.git`), via Tailscale. No GitHub mirror, unlike most bread-ecosystem repos.
+- `origin`: GitHub (`https://github.com/Breadway/breadhelp.git`), authoritative. Push and open PRs here.
+- `forgejo`: `git.breadway.dev`, a copy that is made from GitHub on a timer. Do not push or merge there.
 
 ## CI
 - `.forgejo/workflows/dev-release.yml`: push to `main` (bakery dev track).
