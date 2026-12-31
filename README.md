@@ -42,3 +42,11 @@ A colliding guide directory is replaced wholesale by the higher-precedence copy;
 
 Works the same with or without `breadd`. When the main window is shown,
 breadhelp publishes `bread.help.opened`. See [EVENTS.md](EVENTS.md).
+
+## License
+
+The source code in this repository is licensed under the MIT License; see
+[LICENSE](LICENSE).
+
+Third-party components and their licences are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).

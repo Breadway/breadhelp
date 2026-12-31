@@ -5,3 +5,4 @@ libsoup3
 gtk3
 nodejs
 npm
+cargo-about
