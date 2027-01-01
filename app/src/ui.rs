@@ -5,7 +5,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::commands::{actions, content, setup, window};
 use crate::{
-    AppWindow, FixRow, GuideBlock, GuideRow, KeyRow, NavItem, SearchRow, SetupItem, SymptomRow,
+    AppWindow, FixRow, GuideBlock, GuideRow, HomeTile, KeyCategory, KeyRow, NavItem, SearchRow,
+    SetupItem, SymptomRow,
 };
 
 fn s(v: impl Into<String>) -> SharedString {
@@ -17,6 +18,7 @@ struct UiState {
     simplified: bool,
     guide: Option<(String, String)>,
     armed_fix: Option<String>,
+    prev_page: String,
 }
 
 fn guides_rows() -> Vec<GuideRow> {
@@ -31,30 +33,10 @@ fn guides_rows() -> Vec<GuideRow> {
 }
 
 fn refresh_guides(w: &AppWindow) {
-    w.set_guide_list(ModelRc::new(VecModel::from(guides_rows())));
-    let kb = content::keybinds_view(&breadhelp_core::content::keybinds::load());
-    let rows: Vec<KeyRow> = kb
-        .rows
-        .into_iter()
-        .map(|r| KeyRow {
-            id: s(r.combo_id.unwrap_or_default()),
-            combo: s(r.caps.join(" + ")),
-            label: s(r.label),
-            category: s(r.category),
-            tryable: r.can_try,
-        })
-        .collect();
-    w.set_key_rows(ModelRc::new(VecModel::from(rows)));
-    let fixes: Vec<FixRow> = content::list_fixes()
-        .into_iter()
-        .map(|f| FixRow {
-            id: s(f.id),
-            title: s(f.label),
-            description: s(f.description),
-            confirm: f.requires_confirm,
-        })
-        .collect();
-    w.set_fixes(ModelRc::new(VecModel::from(fixes)));
+    let rows = guides_rows();
+    let start: Vec<GuideRow> = rows.iter().take(3).cloned().collect();
+    w.set_guide_list(ModelRc::new(VecModel::from(rows)));
+    w.set_start_here(ModelRc::new(VecModel::from(start)));
 }
 
 fn open_guide_ui(w: &AppWindow, state: &Rc<RefCell<UiState>>, target: &str) {
@@ -157,6 +139,10 @@ fn refresh_setup(w: &AppWindow) {
     w.set_setup_needed(st.needed);
     w.set_setup_step(st.step as i32);
     w.set_setup_count(st.step_count as i32);
+    w.set_setup_steps_left(s(format!(
+        "{} left",
+        st.step_count.saturating_sub(st.step + 1)
+    )));
     w.set_setup_timezone(s(st.timezone));
     w.set_has_breadcrumbs(st.has_breadcrumbs);
     w.set_snapper(st.snapper);
@@ -170,9 +156,8 @@ fn refresh_setup(w: &AppWindow) {
     ];
     let items: Vec<SetupItem> = names
         .iter()
-        .enumerate()
-        .map(|(i, title)| SetupItem {
-            title: s(format!("{}. {title}", i + 1)),
+        .map(|title| SetupItem {
+            title: s((*title).to_string()),
             detail: s(""),
         })
         .collect();
@@ -193,9 +178,9 @@ fn open_page(w: &AppWindow, state: &Rc<RefCell<UiState>>, page: &str) {
     if page == "home" || page == "setup" {
         refresh_all(w);
     }
-    let p = content::get_prefs();
-    w.set_setup_needed(p.setup_needed);
-    w.set_mode(s(p.mode));
+    let prefs = content::get_prefs();
+    w.set_setup_needed(prefs.setup_needed);
+    w.set_mode(s(prefs.mode));
     let _ = state;
 }
 
@@ -205,33 +190,62 @@ pub fn init(w: &AppWindow, initial: &str) {
         NavItem {
             id: s("home"),
             label: s("Home"),
+            icon: s("home"),
+            hint: s(""),
+        },
+        NavItem {
+            id: s("keybinds"),
+            label: s("Keybinds"),
+            icon: s("keyboard"),
+            hint: s("Super /"),
         },
         NavItem {
             id: s("guides"),
             label: s("Guides"),
-        },
-        NavItem {
-            id: s("keybinds"),
-            label: s("Shortcuts"),
+            icon: s("bookmark"),
+            hint: s(""),
         },
         NavItem {
             id: s("fix"),
-            label: s("Fixes"),
-        },
-        NavItem {
-            id: s("setup"),
-            label: s("Setup"),
-        },
-        NavItem {
-            id: s("settings"),
-            label: s("Settings"),
+            label: s("Fix a problem"),
+            icon: s("wrench"),
+            hint: s(""),
         },
     ])));
+    let tiles: Vec<HomeTile> = vec![
+        HomeTile {
+            id: s("keybinds"),
+            title: s("Keybinds"),
+            subtitle: s("Every shortcut, read live from your config"),
+            icon: s("keyboard"),
+        },
+        HomeTile {
+            id: s("tour"),
+            title: s("Take the tour"),
+            subtitle: s("Hands-on, on your real desktop"),
+            icon: s("play"),
+        },
+        HomeTile {
+            id: s("fix"),
+            title: s("Fix a problem"),
+            subtitle: s("Sound, Wi-Fi, updates and more"),
+            icon: s("wrench"),
+        },
+        HomeTile {
+            id: s("report"),
+            title: s("Report a problem"),
+            subtitle: s("breadbug, and exactly what it sends"),
+            icon: s("shield"),
+        },
+    ];
+    w.set_home_tiles(ModelRc::new(VecModel::from(tiles)));
     refresh_all(w);
-    let p = content::get_prefs();
     w.set_resident(window::resident());
-    w.set_mode(s(p.mode));
-    w.set_setup_needed(p.setup_needed);
+    let prefs = content::get_prefs();
+    w.set_has_settings(prefs.has_settings);
+    w.set_tour_status(s(""));
+    w.set_mode(s(prefs.mode));
+    w.set_setup_needed(prefs.setup_needed);
     if let Some(pending) = window::take_pending_suggestion() {
         w.set_suggestion(s(pending));
     }
@@ -388,22 +402,6 @@ pub fn init(w: &AppWindow, initial: &str) {
         }
     });
     let weak = w.as_weak();
-    let st = state.clone();
-    w.on_toggle_simplified(move || {
-        if let Some(w) = weak.upgrade() {
-            let now = {
-                let mut s = st.borrow_mut();
-                s.simplified = !s.simplified;
-                s.simplified
-            };
-            w.set_simplified(now);
-            refresh_guides(&w);
-            if let Some((cat, id)) = st.borrow().guide.clone() {
-                open_guide_ui(&w, &st, &format!("{cat}|{id}"));
-            }
-        }
-    });
-    let weak = w.as_weak();
     w.on_close_window(move || {
         if let Some(w) = weak.upgrade() {
             if !window::resident() {
@@ -494,12 +492,31 @@ pub fn init(w: &AppWindow, initial: &str) {
 
 fn refresh_keys(w: &AppWindow) {
     let kb = content::keybinds_view(&breadhelp_core::content::keybinds::load());
+    let cats: Vec<KeyCategory> = vec![KeyCategory {
+        id: s("all"),
+        title: s("All"),
+    }]
+    .into_iter()
+    .chain(kb.categories.iter().map(|c| KeyCategory {
+        id: s(c.id.clone()),
+        title: s(c.title.clone()),
+    }))
+    .collect();
+    w.set_kb_categories(ModelRc::new(VecModel::from(cats)));
+    let flt = w.get_kb_filter().to_lowercase();
+    let cat = w.get_kb_category().to_string();
     let rows: Vec<KeyRow> = kb
         .rows
         .into_iter()
+        .filter(|r| {
+            (cat == "all" || r.category == cat)
+                && (flt.is_empty()
+                    || r.label.to_lowercase().contains(&flt)
+                    || r.caps.join(" ").to_lowercase().contains(&flt))
+        })
         .map(|r| KeyRow {
             id: s(r.combo_id.unwrap_or_default()),
-            combo: s(r.caps.join(" + ")),
+            caps: s(r.caps.join(" + ")),
             label: s(r.label),
             category: s(r.category),
             tryable: r.can_try,
@@ -522,19 +539,135 @@ fn refresh_fixes(w: &AppWindow) {
 }
 
 fn refresh_symptoms(w: &AppWindow) {
-    let mut rows = Vec::new();
-    for tree in content::list_symptoms() {
-        for node in tree.nodes {
-            rows.push(SymptomRow {
-                id: s(format!("{}|{}|{}", tree.id, node.id, node.requires_confirm)),
-                label: s(node.prompt),
-            });
-        }
-    }
+    let rows: Vec<SymptomRow> = content::list_symptoms()
+        .into_iter()
+        .map(|t| SymptomRow {
+            id: s(format!("{}|start|false", t.id)),
+            title: s(t.title),
+            summary: s(t.summary),
+        })
+        .collect();
     w.set_symptoms(ModelRc::new(VecModel::from(rows)));
 }
 
 pub fn show_page(w: &AppWindow, page: &str) {
     let state = Rc::new(RefCell::new(UiState::default()));
     open_page(w, &state, page);
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_open_search(move || {
+        if let Some(w) = weak.upgrade() {
+            let mut stt = st.borrow_mut();
+            stt.prev_page = w.get_page().to_string();
+            drop(stt);
+            w.set_page(s("search"));
+            w.set_query(s(""));
+            w.set_results(ModelRc::new(VecModel::from(Vec::new())));
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_close_search(move || {
+        if let Some(w) = weak.upgrade() {
+            let p = st.borrow().prev_page.clone();
+            open_page(&w, &st, if p.is_empty() { "home" } else { &p });
+        }
+    });
+    let weak = w.as_weak();
+    w.on_home_tile(move |id| {
+        if let Some(w) = weak.upgrade() {
+            match id.as_str() {
+                "tour" => {
+                    let out = actions::start_tour();
+                    if out.tour_started {
+                        w.hide().ok();
+                    }
+                }
+                "report" => {
+                    actions::report_problem();
+                    w.set_status(s("Bug report opened"));
+                }
+                other => open_page(&w, &Rc::new(RefCell::new(UiState::default())), other),
+            }
+        }
+    });
+    let weak = w.as_weak();
+    w.on_open_settings(move || {
+        let _ = actions::open_settings("displays".into());
+        if let Some(w) = weak.upgrade() {
+            w.set_status(s("Opened Settings"));
+        }
+    });
+    let weak = w.as_weak();
+    w.on_kb_filter_changed(move |q| {
+        if let Some(w) = weak.upgrade() {
+            w.set_kb_filter(q);
+            refresh_keys(&w);
+        }
+    });
+    let weak = w.as_weak();
+    w.on_kb_category_changed(move |c| {
+        if let Some(w) = weak.upgrade() {
+            w.set_kb_category(c);
+            refresh_keys(&w);
+        }
+    });
+    let weak = w.as_weak();
+    w.on_keybind_select(move |id| {
+        if let Some(w) = weak.upgrade() {
+            let kb = content::keybinds_view(&breadhelp_core::content::keybinds::load());
+            if let Some(r) = kb
+                .rows
+                .into_iter()
+                .find(|r| r.combo_id.as_deref() == Some(id.as_str()))
+            {
+                w.set_kb_open_id(id);
+                w.set_kb_open_label(s(r.label));
+                w.set_kb_open_command(s(r.command.unwrap_or_default()));
+                w.set_kb_open_can_try(r.can_try);
+                w.set_kb_open_can_rebind(r.can_rebind);
+                w.set_kb_rebind(s(""));
+            }
+        }
+    });
+    let weak = w.as_weak();
+    w.on_keybind_try(move |id| {
+        let r = actions::try_keybind(id.to_string());
+        if let Some(w) = weak.upgrade() {
+            match r {
+                Ok(_) => w.set_status(s("Pressed the shortcut")),
+                Err(e) => w.set_status(s(e)),
+            };
+        }
+    });
+    let weak = w.as_weak();
+    w.on_keybind_apply(move |id, combo| {
+        let r = actions::rebind_keybind(id.to_string(), combo.to_string());
+        if let Some(w) = weak.upgrade() {
+            match r {
+                Ok(_) => w.set_status(s("Saved for this session")),
+                Err(e) => w.set_status(s(e)),
+            };
+            refresh_keys(&w);
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_cycle_mode(move || {
+        if let Some(w) = weak.upgrade() {
+            let cur = w.get_mode().to_string();
+            let next = match cur.as_str() {
+                "normal" => "beginner",
+                "beginner" => "larger",
+                "larger" => "compact",
+                _ => "normal",
+            };
+            actions::set_mode(next.to_string());
+            w.set_mode(s(next));
+            if w.get_page() == "keybinds" {
+                refresh_keys(&w);
+            }
+            let _ = &st;
+        }
+    });
 }
