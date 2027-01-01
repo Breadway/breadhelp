@@ -12,7 +12,7 @@ use breadhelp_core::fixes;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GuideSummary{
+pub struct GuideSummary {
     pub category: String,
     pub category_title: String,
     pub id: String,
@@ -40,11 +40,13 @@ pub fn list_guides() -> Vec<GuideSummary> {
 pub fn category_title(id: &str) -> String {
     let words = id.replace('-', " ");
     let mut c = words.chars();
-    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
 }
 
 #[derive(Serialize)]
-pub struct Run{
+pub struct Run {
     pub text: String,
     pub bold: bool,
     pub code: bool,
@@ -53,23 +55,30 @@ pub struct Run{
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SpanView {
-    Text { runs: Vec<Run> },
+    Text {
+        runs: Vec<Run>,
+    },
     /// A `[Run]` or `[Terminal]` button. `action` is its position among the
     /// guide's buttons; [`super::actions::run_guide_action`] re-reads the
     /// guide to find the command, so the page never holds one to send back.
-    Action { label: String, action: usize },
-    Keys { caps: Vec<String> },
+    Action {
+        label: String,
+        action: usize,
+    },
+    Keys {
+        caps: Vec<String>,
+    },
 }
 
 #[derive(Serialize)]
-pub struct BlockView{
+pub struct BlockView {
     pub kind: &'static str,
     pub spans: Vec<SpanView>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GuideView{
+pub struct GuideView {
     pub title: String,
     pub category_title: String,
     pub simplified: bool,
@@ -107,18 +116,29 @@ pub fn get_guide(category: String, id: String, simplified: bool) -> Option<Guide
                     Span::Text(t) => SpanView::Text {
                         runs: markdown::inline(&t)
                             .into_iter()
-                            .map(|r| Run { text: r.text, bold: r.bold, code: r.code })
+                            .map(|r| Run {
+                                text: r.text,
+                                bold: r.bold,
+                                code: r.code,
+                            })
                             .collect(),
                     },
                     // An empty [Terminal] has nothing to run: plain text, as
                     // the tour shows it, and not counted as a button (see
                     // `actions::guide_buttons`).
                     Span::Terminal { argv, label } if argv.is_empty() => SpanView::Text {
-                        runs: vec![Run { text: label, bold: false, code: false }],
+                        runs: vec![Run {
+                            text: label,
+                            bold: false,
+                            code: false,
+                        }],
                     },
                     Span::Run { label, .. } | Span::Terminal { label, .. } => {
                         action += 1;
-                        SpanView::Action { label, action: action - 1 }
+                        SpanView::Action {
+                            label,
+                            action: action - 1,
+                        }
                     }
                     Span::Keybind(combo) => SpanView::Keys {
                         caps: keybinds::find(&binds, &combo)
@@ -140,7 +160,7 @@ pub fn get_guide(category: String, id: String, simplified: bool) -> Option<Guide
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct KeyRow{
+pub struct KeyRow {
     pub caps: Vec<String>,
     pub label: String,
     pub category: String,
@@ -154,14 +174,14 @@ pub struct KeyRow{
 }
 
 #[derive(Serialize)]
-pub struct Category{
+pub struct Category {
     pub id: String,
     pub title: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct KeybindsView{
+pub struct KeybindsView {
     pub rows: Vec<KeyRow>,
     pub categories: Vec<Category>,
     pub source: String,
@@ -187,7 +207,10 @@ fn keybind_category_title(id: &str) -> String {
 }
 
 fn category_rank(id: &str) -> usize {
-    CATEGORY_ORDER.iter().position(|(c, _)| *c == id).unwrap_or(CATEGORY_ORDER.len())
+    CATEGORY_ORDER
+        .iter()
+        .position(|(c, _)| *c == id)
+        .unwrap_or(CATEGORY_ORDER.len())
 }
 pub fn get_keybinds() -> KeybindsView {
     let binds = keybinds::load();
@@ -202,9 +225,16 @@ pub fn keybinds_view(binds: &[Keybind]) -> KeybindsView {
             KeyRow {
                 caps: row.caps,
                 label: row.label,
-                category: if row.category.is_empty() { "other".into() } else { row.category },
+                category: if row.category.is_empty() {
+                    "other".into()
+                } else {
+                    row.category
+                },
                 combo_id: single.map(|b| b.combo_id.clone()),
-                command: single.and_then(|b| b.raw.as_ref()).and_then(|r| r.strip_prefix("exec,")).map(str::to_string),
+                command: single
+                    .and_then(|b| b.raw.as_ref())
+                    .and_then(|r| r.strip_prefix("exec,"))
+                    .map(str::to_string),
                 can_try: single.is_some_and(|b| b.demo_cmd.is_some()),
                 can_rebind: single.is_some_and(|b| b.raw.is_some()),
             }
@@ -218,7 +248,13 @@ pub fn keybinds_view(binds: &[Keybind]) -> KeybindsView {
     }
     ids.sort_by_key(|c| category_rank(c));
     KeybindsView {
-        categories: ids.iter().map(|id| Category { id: id.clone(), title: keybind_category_title(id) }).collect(),
+        categories: ids
+            .iter()
+            .map(|id| Category {
+                id: id.clone(),
+                title: keybind_category_title(id),
+            })
+            .collect(),
         rows,
         source: "~/.config/hypr/binds.json".into(),
         bind_count: binds.len(),
@@ -227,7 +263,7 @@ pub fn keybinds_view(binds: &[Keybind]) -> KeybindsView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FixView{
+pub struct FixView {
     pub id: &'static str,
     pub label: &'static str,
     pub description: &'static str,
@@ -248,23 +284,29 @@ pub fn list_fixes() -> Vec<FixView> {
 }
 
 #[derive(Serialize)]
-pub struct CommandView{
+pub struct CommandView {
     pub name: &'static str,
     pub description: &'static str,
 }
 pub fn list_commands() -> Vec<CommandView> {
-    fixes::COMMANDS.iter().map(|c| CommandView { name: c.name, description: c.description }).collect()
+    fixes::COMMANDS
+        .iter()
+        .map(|c| CommandView {
+            name: c.name,
+            description: c.description,
+        })
+        .collect()
 }
 
 #[derive(Serialize)]
-pub struct OptionView{
+pub struct OptionView {
     pub label: String,
     pub goto: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct NodeView{
+pub struct NodeView {
     pub id: String,
     pub prompt: String,
     pub options: Vec<OptionView>,
@@ -273,7 +315,7 @@ pub struct NodeView{
 }
 
 #[derive(Serialize)]
-pub struct TreeView{
+pub struct TreeView {
     pub id: String,
     pub title: String,
     pub summary: String,
@@ -292,7 +334,14 @@ pub fn list_symptoms() -> Vec<TreeView> {
                 .map(|n| NodeView {
                     id: n.id,
                     prompt: n.prompt,
-                    options: n.options.into_iter().map(|o| OptionView { label: o.label, goto: o.goto }).collect(),
+                    options: n
+                        .options
+                        .into_iter()
+                        .map(|o| OptionView {
+                            label: o.label,
+                            goto: o.goto,
+                        })
+                        .collect(),
                     requires_confirm: n.fix.as_ref().is_some_and(|f| f.requires_confirm),
                     fix: n.fix.map(|f| f.description),
                 })
@@ -303,7 +352,7 @@ pub fn list_symptoms() -> Vec<TreeView> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Prefs{
+pub struct Prefs {
     pub mode: &'static str,
     pub has_settings: bool,
     /// First-run setup not finished yet: the sidebar offers "Finish setup".
@@ -337,10 +386,18 @@ mod tests {
         let view = keybinds_view(&binds);
         let ids: Vec<&str> = view.categories.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec!["apps", "workspaces"]);
-        let launcher = view.rows.iter().find(|r| r.label == "Open the launcher").unwrap();
+        let launcher = view
+            .rows
+            .iter()
+            .find(|r| r.label == "Open the launcher")
+            .unwrap();
         assert!(launcher.can_try && launcher.can_rebind);
         assert_eq!(launcher.command.as_deref(), Some("breadbox"));
-        let ws = view.rows.iter().find(|r| r.category == "workspaces").unwrap();
+        let ws = view
+            .rows
+            .iter()
+            .find(|r| r.category == "workspaces")
+            .unwrap();
         assert!(ws.combo_id.is_none() && !ws.can_try);
     }
 

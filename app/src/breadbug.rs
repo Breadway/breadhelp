@@ -37,7 +37,7 @@ pub fn options(version: &str) -> BugOptions {
     BugOptions::new(version)
 }
 
-/// Queue one frontend error for the breadd store through the active guard.
+/// Queue one UI error for the breadd store through the active guard.
 pub fn log(level: &str, message: &str) {
     if let Some(slot) = GUARD.get() {
         let guard = slot.lock().unwrap_or_else(|e| e.into_inner());

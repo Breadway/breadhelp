@@ -1,5 +1,5 @@
 # Its own workspace, separate from the repo root's: see the root Cargo.toml
-# for why the GTK4 tour and the GTK3 (Tauri) help window never share a build.
+# for why the GTK4 tour and the Slint help window never share a build.
 [workspace]
 
 [package]

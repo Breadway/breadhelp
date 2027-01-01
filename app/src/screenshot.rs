@@ -1,7 +1,7 @@
 //! `--screenshot <view> --output <png>`: show the page, capture it with grim.
 
-use breadhelp_core::services::breadd;
 use bread_utils::screenshot_cli::{validate_pair, DEFAULT_HEIGHT, DEFAULT_WIDTH};
+use breadhelp_core::services::breadd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -35,8 +35,16 @@ pub fn parse(args: &[String]) -> Option<ScreenshotRequest> {
         match arg.as_str() {
             "--screenshot" => view = it.next().cloned(),
             "--output" => output = it.next().cloned(),
-            "--width" => { if let Some(v) = it.next().and_then(|s| s.parse().ok()) { width = v; } }
-            "--height" => { if let Some(v) = it.next().and_then(|s| s.parse().ok()) { height = v; } }
+            "--width" => {
+                if let Some(v) = it.next().and_then(|s| s.parse().ok()) {
+                    width = v;
+                }
+            }
+            "--height" => {
+                if let Some(v) = it.next().and_then(|s| s.parse().ok()) {
+                    height = v;
+                }
+            }
             _ => {}
         }
     }
@@ -46,10 +54,18 @@ pub fn parse(args: &[String]) -> Option<ScreenshotRequest> {
     }
     let view = canonical_view(&view?).to_string();
     if !KNOWN_VIEWS.contains(&view.as_str()) {
-        eprintln!("breadhelp: unknown screenshot view '{view}' (known: {})", KNOWN_VIEWS.join(", "));
+        eprintln!(
+            "breadhelp: unknown screenshot view '{view}' (known: {})",
+            KNOWN_VIEWS.join(", ")
+        );
         std::process::exit(1);
     }
-    Some(ScreenshotRequest { view, output: output?.into(), width, height })
+    Some(ScreenshotRequest {
+        view,
+        output: output?.into(),
+        width,
+        height,
+    })
 }
 
 pub fn run(window: AppWindow, req: ScreenshotRequest) {
@@ -60,16 +76,29 @@ pub fn run(window: AppWindow, req: ScreenshotRequest) {
     std::thread::sleep(Duration::from_millis(2000));
     match capture(req.width as i32, req.height as i32, &req.output) {
         Ok(()) => std::process::exit(0),
-        Err(e) => { eprintln!("breadhelp: screenshot capture failed: {e}"); std::process::exit(1); }
+        Err(e) => {
+            eprintln!("breadhelp: screenshot capture failed: {e}");
+            std::process::exit(1);
+        }
     }
 }
 
 fn capture(w: i32, h: i32, out: &Path) -> anyhow::Result<()> {
-    if let Some(parent) = out.parent() { std::fs::create_dir_all(parent)?; }
-    let out_str = out.to_str().ok_or_else(|| anyhow::anyhow!("output path is not valid UTF-8"))?;
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let out_str = out
+        .to_str()
+        .ok_or_else(|| anyhow::anyhow!("output path is not valid UTF-8"))?;
     let geometry = format!("0,0 {w}x{h}");
-    let result = bread_utils::proc::run("grim", &["-g", &geometry, out_str], Duration::from_secs(5));
-    if !result.success { anyhow::bail!("grim failed for geometry {geometry}: {}", result.stderr.trim()); }
+    let result =
+        bread_utils::proc::run("grim", &["-g", &geometry, out_str], Duration::from_secs(5));
+    if !result.success {
+        anyhow::bail!(
+            "grim failed for geometry {geometry}: {}",
+            result.stderr.trim()
+        );
+    }
     Ok(())
 }
 

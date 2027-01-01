@@ -4,7 +4,7 @@ Onboarding and help center for [BOS (Bread Operating System)](https://git.breadw
 
 Two binaries:
 
-- `breadhelp`: the help window. Tauri (Rust in `app/`, Svelte in `frontend/`), the same stack and look as bos-settings. Closing it quits. "Keep ready in the background" (sidebar, off by default) keeps it loaded and hidden instead: Super + / then paints in about 170 ms instead of about 620 ms, for about 200 MB of memory while closed. A hidden resident window reports itself to memory managers and can be unloaded (see EVENTS.md).
+- `breadhelp`: the help window. Rust + Slint using the shared `bread-ui` standard. Closing it quits. "Keep ready in the background" (sidebar, off by default) keeps it loaded and hidden instead: Super + / then paints in about 170 ms instead of about 620 ms, for about 200 MB of memory while closed. A hidden resident window reports itself to memory managers and can be unloaded (see EVENTS.md).
 - `breadhelp-tour`: the tour overlay. Native GTK4 + gtk4-layer-shell, in `crates/breadhelp-tour`. Started by the help window; exits when the tour ends.
 
 Both share `crates/breadhelp-core` (content, keybinds, state, setup, fixes).
@@ -14,14 +14,12 @@ Split out of the `bos` repo into its own repo so a breadhelp release doesn't req
 ## Building
 
 ```bash
-npm --prefix frontend ci && npm --prefix frontend run build
 cargo build --release                                              # breadhelp
 cargo build --release --manifest-path crates/breadhelp-tour/Cargo.toml   # breadhelp-tour
 ```
 
 The tour has its own Cargo workspace on purpose; see the root `Cargo.toml`. CI runs the same steps through `ci/build-all.sh` and `ci/test-all.sh`.
 
-For frontend work, `cargo tauri dev` in `app/` (or `npm --prefix frontend run dev` and a debug build) gives live reload.
 
 ## Packaging / releasing
 

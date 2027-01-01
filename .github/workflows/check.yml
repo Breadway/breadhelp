@@ -61,8 +61,8 @@ jobs:
           bash "${ECOSYSTEM_CI_DIR}/scripts/dev-deps.sh" --root .
           rm -rf "${ECOSYSTEM_CI_DIR}"
 
-      # Frontend check + tests, then clippy and tests for both Cargo
-      # workspaces (the help window and the tour overlay).
+      # Clippy and tests for both Cargo workspaces (the Slint help window and
+      # the GTK4 tour overlay).
       - name: lint and test
         run: cd "src" && bash ci/build.sh bash ci/test-all.sh
 

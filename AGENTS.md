@@ -18,13 +18,13 @@ Scope: this file covers *repo hygiene*: branching, remotes, CI, cleanup. It is n
 - `.forgejo/workflows/rc-release.yml`: `vX.Y.Z-rc.N` tags (bakery beta track).
 - `.forgejo/workflows/release.yml`: other `v*` tags (signed bakery stable).
 - `.forgejo/workflows/check.yml`: `feature/**` / `fix/**` pushes.
-- Every workflow builds through `ci/build.sh` with `ci/build-all.sh` / `ci/test-all.sh`: the Svelte frontend plus two Cargo workspaces (repo root, and `crates/breadhelp-tour`).
+- Every workflow builds through `ci/build.sh` with `ci/build-all.sh` / `ci/test-all.sh`: the Slint help window plus two Cargo workspaces (repo root, and `crates/breadhelp-tour`).
 - There is no `package.yml` / pacman publish workflow.
 
 ## Stack
-- Two binaries. `breadhelp` (the help window) is Tauri + Svelte, like bos-settings (decided in HELP-17, 2026-10-21). `breadhelp-tour` (the guided tour overlay) stays native GTK4 + gtk4-layer-shell.
-- Keep them in separate Cargo workspaces: in one build, Cargo unifies bread-theme's `gtk` feature into the Tauri binary, which then links GTK4 next to GTK3 and aborts at start.
+- Two binaries. `breadhelp` (the help window) is Slint + bread-ui, like bos-settings (decided in HELP-17, 2026-10-21). `breadhelp-tour` (the guided tour overlay) stays native GTK4 + gtk4-layer-shell.
+- Keep them in separate Cargo workspaces: in one build, Cargo unifies bread-theme's `gtk` feature into the bread-ui binary, which then links GTK4 next to GTK3 and aborts at start.
 
 ## Don't
 - Don't embed credentials in remote URLs; this repo already uses SSH, keep it that way.
-- Don't move the tour overlay into the Tauri binary: layer-shell needs GTK4, and GTK3 and GTK4 can't share a process.
+- Don't move the tour overlay into the bread-ui binary: layer-shell needs GTK4, and GTK3 and GTK4 can't share a process.

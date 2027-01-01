@@ -45,7 +45,11 @@ pub fn is_modifier(canonical_token: &str) -> bool {
 /// Canonical modifiers in [`MOD_ORDER`], deduplicated.
 pub fn sort_mods(mods: &[String]) -> Vec<String> {
     let canon: Vec<String> = mods.iter().map(|m| canonical(m)).collect();
-    MOD_ORDER.iter().filter(|m| canon.iter().any(|c| c == *m)).map(|m| m.to_string()).collect()
+    MOD_ORDER
+        .iter()
+        .filter(|m| canon.iter().any(|c| c == *m))
+        .map(|m| m.to_string())
+        .collect()
 }
 
 /// `"super+shift+comma"`: the comparison form of a combo.
@@ -59,7 +63,11 @@ pub fn combo_id(mods: &[String], key: &str) -> String {
 /// its [`combo_id`]. Splits on `+` with surrounding whitespace, so a literal
 /// `+` key is written `plus`.
 pub fn parse_combo_id(text: &str) -> Option<String> {
-    let tokens: Vec<&str> = text.split('+').map(str::trim).filter(|s| !s.is_empty()).collect();
+    let tokens: Vec<&str> = text
+        .split('+')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
     let (key, mods) = tokens.split_last()?;
     let mods: Vec<String> = mods.iter().map(|m| m.to_string()).collect();
     Some(combo_id(&mods, key))
@@ -121,7 +129,8 @@ pub fn display(canonical_token: &str) -> String {
     if canonical_token.chars().count() == 1 {
         return canonical_token.to_uppercase();
     }
-    if canonical_token.starts_with('f') && canonical_token[1..].chars().all(|c| c.is_ascii_digit()) {
+    if canonical_token.starts_with('f') && canonical_token[1..].chars().all(|c| c.is_ascii_digit())
+    {
         return canonical_token.to_uppercase();
     }
     capitalize(canonical_token)
@@ -137,7 +146,11 @@ pub fn display_combo(mods: &[String], key: &str) -> Vec<String> {
 /// Keycaps for a human combo (`"super + ,"`), for guide text. Unparseable
 /// input comes back as one cap holding the original text.
 pub fn display_text_combo(text: &str) -> Vec<String> {
-    let tokens: Vec<&str> = text.split('+').map(str::trim).filter(|s| !s.is_empty()).collect();
+    let tokens: Vec<&str> = text
+        .split('+')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
     match tokens.split_last() {
         None => vec![text.to_string()],
         Some((key, mods)) => {
@@ -163,19 +176,46 @@ mod tests {
     fn symbols_and_keysym_names_canonicalize_the_same() {
         assert_eq!(parse_combo_id("super + ,"), parse_combo_id("SUPER + comma"));
         assert_eq!(parse_combo_id("super + /"), parse_combo_id("super+slash"));
-        assert_eq!(parse_combo_id("super + enter"), parse_combo_id("SUPER + RETURN"));
-        assert_eq!(parse_combo_id("super + shift + esc"), parse_combo_id("SHIFT + SUPER + Escape"));
+        assert_eq!(
+            parse_combo_id("super + enter"),
+            parse_combo_id("SUPER + RETURN")
+        );
+        assert_eq!(
+            parse_combo_id("super + shift + esc"),
+            parse_combo_id("SHIFT + SUPER + Escape")
+        );
     }
 
     #[test]
     fn display_uses_what_the_user_types() {
-        assert_eq!(display_combo(&["SUPER".into()], "comma"), vec!["Super", ","]);
-        assert_eq!(display_combo(&["SUPER".into(), "SHIFT".into()], "slash"), vec!["Super", "Shift", "/"]);
-        assert_eq!(display_combo(&["SUPER".into()], "RETURN"), vec!["Super", "Enter"]);
-        assert_eq!(display_combo(&["SUPER".into(), "SHIFT".into()], "Escape"), vec!["Super", "Shift", "Esc"]);
-        assert_eq!(display_combo(&[], "XF86AudioRaiseVolume"), vec!["Volume up"]);
-        assert_eq!(display_combo(&["SUPER".into()], "mouse:272"), vec!["Super", "Left drag"]);
-        assert_eq!(display_combo(&["SUPER".into()], "bracketleft"), vec!["Super", "["]);
+        assert_eq!(
+            display_combo(&["SUPER".into()], "comma"),
+            vec!["Super", ","]
+        );
+        assert_eq!(
+            display_combo(&["SUPER".into(), "SHIFT".into()], "slash"),
+            vec!["Super", "Shift", "/"]
+        );
+        assert_eq!(
+            display_combo(&["SUPER".into()], "RETURN"),
+            vec!["Super", "Enter"]
+        );
+        assert_eq!(
+            display_combo(&["SUPER".into(), "SHIFT".into()], "Escape"),
+            vec!["Super", "Shift", "Esc"]
+        );
+        assert_eq!(
+            display_combo(&[], "XF86AudioRaiseVolume"),
+            vec!["Volume up"]
+        );
+        assert_eq!(
+            display_combo(&["SUPER".into()], "mouse:272"),
+            vec!["Super", "Left drag"]
+        );
+        assert_eq!(
+            display_combo(&["SUPER".into()], "bracketleft"),
+            vec!["Super", "["]
+        );
         assert_eq!(display_combo(&["SUPER".into()], "f5"), vec!["Super", "F5"]);
         assert_eq!(display_combo(&["SUPER".into()], "e"), vec!["Super", "E"]);
     }
@@ -187,7 +227,10 @@ mod tests {
 
     #[test]
     fn guide_text_combos_render_as_caps() {
-        assert_eq!(display_text_combo("super + shift + b"), vec!["Super", "Shift", "B"]);
+        assert_eq!(
+            display_text_combo("super + shift + b"),
+            vec!["Super", "Shift", "B"]
+        );
         assert_eq!(display_text_combo("super + ,"), vec!["Super", ","]);
     }
 }

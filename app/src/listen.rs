@@ -71,7 +71,10 @@ fn handle_unload() {
     let client = BreadClient::connect_without_bug_reporting(APP_ID);
     match breadhelp_core::services::exec::spawn_detached(cmd) {
         Ok(()) => client.emit("bread.help.unload.done", serde_json::json!({})),
-        Err(e) => client.emit("bread.help.unload.failed", serde_json::json!({ "error": e.to_string() })),
+        Err(e) => client.emit(
+            "bread.help.unload.failed",
+            serde_json::json!({ "error": e.to_string() }),
+        ),
     }
 }
 

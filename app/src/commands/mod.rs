@@ -27,7 +27,10 @@ pub struct TourOutcome {
 
 /// Block (on a worker thread) until `pid` names a live process, or the
 /// timeout expires.
-pub fn wait_for_tour_until(pid: &breadhelp_core::services::pidfile::PidFile, timeout: Duration) -> bool {
+pub fn wait_for_tour_until(
+    pid: &breadhelp_core::services::pidfile::PidFile,
+    timeout: Duration,
+) -> bool {
     let deadline = Instant::now() + timeout;
     loop {
         if pid.alive() {
@@ -63,7 +66,10 @@ mod tests {
     #[test]
     fn a_missing_tour_pid_times_out_quickly() {
         let dir = scratch("tour-wait-missing");
-        let pid = breadhelp_core::services::pidfile::PidFile::new_unchecked(dir.join("tour.pid"), "breadhelp-tour");
+        let pid = breadhelp_core::services::pidfile::PidFile::new_unchecked(
+            dir.join("tour.pid"),
+            "breadhelp-tour",
+        );
         assert!(!wait_for_tour_until(&pid, Duration::from_millis(120)));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -77,7 +83,10 @@ mod tests {
         std::fs::copy("/bin/sleep", &exe).unwrap();
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut child = Command::new(&exe).arg("5").spawn().unwrap();
-        let pid = breadhelp_core::services::pidfile::PidFile::new_unchecked(dir.join("tour.pid"), "breadhelp-tour");
+        let pid = breadhelp_core::services::pidfile::PidFile::new_unchecked(
+            dir.join("tour.pid"),
+            "breadhelp-tour",
+        );
         std::fs::write(pid.path(), child.id().to_string()).unwrap();
         assert!(wait_for_tour_until(&pid, Duration::from_secs(2)));
         let _ = child.kill();

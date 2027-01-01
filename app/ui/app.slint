@@ -1,5 +1,6 @@
 import { Button, Card, Field, Glyph, IconButton, ListLine, Badge, Switch, Theme, Words, WrapNote } from "@bread-ui/bread-ui.slint";
 import { ScrollView } from "std-widgets.slint";
+export { Theme } from "@bread-ui/theme.slint";
 
 export struct NavItem { id: string, label: string }
 export struct GuideRow { id: string, title: string, category: string }
@@ -36,7 +37,7 @@ export component AppWindow inherits Window {
     in property <bool> setup_needed: false;
     in property <int> setup_step: 0;
     in property <int> setup_count: 6;
-    in property <string> setup_timezone: "";
+    in-out property <string> setup_timezone: "";
     in property <string> network_tool: "";
     in property <string> updates_tool: "";
     in property <bool> has_breadcrumbs: false;
@@ -78,7 +79,7 @@ export component AppWindow inherits Window {
                     padding: Theme.space-section; spacing: Theme.space-base;
                     HorizontalLayout {
                         spacing: Theme.space-small; alignment: center;
-                        Glyph { name: "help"; size: 22px; tint: Theme.accent; }
+                        Glyph { name: "info"; size: 22px; tint: Theme.accent; }
                         Text { text: "Bread Help"; color: Theme.fg; font-size: Theme.text-heading; font-weight: 700; vertical-alignment: center; }
                     }
                     for item[index] in root.nav : ListLine {

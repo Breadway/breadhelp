@@ -80,14 +80,23 @@ fn is_executable(path: &Path) -> bool {
 /// Runs `command` through a shell and waits for it: plain `spawn()` only
 /// confirms the process *launched*, not how it exited, and one-click fixes
 /// report that back to the user. Blocks, so callers run it off their UI
-/// thread (the help window calls it from an async Tauri command).
+/// thread (the help window calls it from its Slint callback).
 pub fn run_status(command: &str) -> bool {
-    Command::new("sh").arg("-c").arg(command).status().map(|s| s.success()).unwrap_or(false)
+    Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 /// Same as [`run_status`], but without a shell.
 pub fn run_argv_status(prog: &str, args: &[&str]) -> bool {
-    Command::new(prog).args(args).status().map(|s| s.success()).unwrap_or(false)
+    Command::new(prog)
+        .args(args)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 #[cfg(test)]

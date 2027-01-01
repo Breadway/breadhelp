@@ -62,14 +62,38 @@ pub struct CommandEntry {
 /// Not every `bread*` binary, just the ones worth surfacing to someone
 /// searching for "what can I run".
 pub const COMMANDS: &[CommandEntry] = &[
-    CommandEntry { name: "bos-update", description: "Update both the system (pacman) and the bread apps (bakery) in one go." },
-    CommandEntry { name: "bos-settings", description: "Open BOS Settings." },
-    CommandEntry { name: "breadbox", description: "Open the app launcher." },
-    CommandEntry { name: "breadpad", description: "Open notes and reminders." },
-    CommandEntry { name: "breadman", description: "Open the notes and task manager." },
-    CommandEntry { name: "breadpaper", description: "Open the wallpaper picker." },
-    CommandEntry { name: "breadclip", description: "Open clipboard history." },
-    CommandEntry { name: "breadcrumbs", description: "Manage Wi-Fi networks and location profiles." },
+    CommandEntry {
+        name: "bos-update",
+        description: "Update both the system (pacman) and the bread apps (bakery) in one go.",
+    },
+    CommandEntry {
+        name: "bos-settings",
+        description: "Open BOS Settings.",
+    },
+    CommandEntry {
+        name: "breadbox",
+        description: "Open the app launcher.",
+    },
+    CommandEntry {
+        name: "breadpad",
+        description: "Open notes and reminders.",
+    },
+    CommandEntry {
+        name: "breadman",
+        description: "Open the notes and task manager.",
+    },
+    CommandEntry {
+        name: "breadpaper",
+        description: "Open the wallpaper picker.",
+    },
+    CommandEntry {
+        name: "breadclip",
+        description: "Open clipboard history.",
+    },
+    CommandEntry {
+        name: "breadcrumbs",
+        description: "Manage Wi-Fi networks and location profiles.",
+    },
 ];
 
 pub fn command(name: &str) -> Option<&'static CommandEntry> {

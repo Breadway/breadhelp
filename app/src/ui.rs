@@ -1,0 +1,540 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use crate::commands::{actions, content, setup, window};
+use crate::{
+    AppWindow, FixRow, GuideBlock, GuideRow, KeyRow, NavItem, SearchRow, SetupItem, SymptomRow,
+};
+
+fn s(v: impl Into<String>) -> SharedString {
+    SharedString::from(v.into())
+}
+
+#[derive(Default)]
+struct UiState {
+    simplified: bool,
+    guide: Option<(String, String)>,
+    armed_fix: Option<String>,
+}
+
+fn guides_rows() -> Vec<GuideRow> {
+    content::list_guides()
+        .into_iter()
+        .map(|g| GuideRow {
+            id: s(format!("{}|{}", g.category, g.id)),
+            title: s(g.title),
+            category: s(g.category_title),
+        })
+        .collect()
+}
+
+fn refresh_guides(w: &AppWindow) {
+    w.set_guide_list(ModelRc::new(VecModel::from(guides_rows())));
+    let kb = content::keybinds_view(&breadhelp_core::content::keybinds::load());
+    let rows: Vec<KeyRow> = kb
+        .rows
+        .into_iter()
+        .map(|r| KeyRow {
+            id: s(r.combo_id.unwrap_or_default()),
+            combo: s(r.caps.join(" + ")),
+            label: s(r.label),
+            category: s(r.category),
+            tryable: r.can_try,
+        })
+        .collect();
+    w.set_key_rows(ModelRc::new(VecModel::from(rows)));
+    let fixes: Vec<FixRow> = content::list_fixes()
+        .into_iter()
+        .map(|f| FixRow {
+            id: s(f.id),
+            title: s(f.label),
+            description: s(f.description),
+            confirm: f.requires_confirm,
+        })
+        .collect();
+    w.set_fixes(ModelRc::new(VecModel::from(fixes)));
+}
+
+fn open_guide_ui(w: &AppWindow, state: &Rc<RefCell<UiState>>, target: &str) {
+    let mut it = target.splitn(2, '|');
+    let (cat, id) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
+    let simplified = state.borrow().simplified;
+    let Some(g) = content::get_guide(cat.into(), id.into(), simplified) else {
+        w.set_status(s("Guide not found"));
+        return;
+    };
+    let mut blocks = Vec::new();
+    for b in g.blocks {
+        let kind = b.kind.to_string();
+        if b.spans.is_empty() {
+            blocks.push(GuideBlock {
+                kind: s(kind),
+                text: s(""),
+                action_id: s(""),
+                action_label: s(""),
+            });
+            continue;
+        }
+        for sp in b.spans {
+            use crate::commands::content::SpanView;
+            match sp {
+                SpanView::Text { runs } => blocks.push(GuideBlock {
+                    kind: s(kind.clone()),
+                    text: s(runs.into_iter().map(|r| r.text).collect::<String>()),
+                    action_id: s(""),
+                    action_label: s(""),
+                }),
+                SpanView::Keys { caps } => blocks.push(GuideBlock {
+                    kind: s("heading"),
+                    text: s(caps.join(" + ")),
+                    action_id: s(""),
+                    action_label: s(""),
+                }),
+                SpanView::Action { label, action } => blocks.push(GuideBlock {
+                    kind: s("action"),
+                    text: s(label.clone()),
+                    action_id: s(action.to_string()),
+                    action_label: s(label),
+                }),
+            }
+        }
+    }
+    w.set_guide_blocks(ModelRc::new(VecModel::from(blocks)));
+    w.set_guide_title(s(g.title));
+    w.set_guide_id(s(target));
+    w.set_page(s("guide"));
+    state.borrow_mut().guide = Some((cat.into(), id.into()));
+}
+
+fn search_rows(q: &str) -> Vec<SearchRow> {
+    let q = q.trim().to_lowercase();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for g in content::list_guides() {
+        if g.title.to_lowercase().contains(&q)
+            || g.tags.iter().any(|t| t.to_lowercase().contains(&q))
+        {
+            out.push(SearchRow {
+                kind: s("guide"),
+                title: s(g.title),
+                subtitle: s(g.category_title),
+                target: s(format!("{}|{}", g.category, g.id)),
+            });
+        }
+    }
+    for r in content::get_keybinds().rows {
+        let caps = r.caps.join(" ");
+        if r.label.to_lowercase().contains(&q) || caps.to_lowercase().contains(&q) {
+            if let Some(id) = r.combo_id {
+                out.push(SearchRow {
+                    kind: s("keybind"),
+                    title: s(format!("{caps}  {}", r.label)),
+                    subtitle: s("Keybind"),
+                    target: s(id),
+                });
+            }
+        }
+    }
+    for f in content::list_fixes() {
+        if f.label.to_lowercase().contains(&q) || f.description.to_lowercase().contains(&q) {
+            out.push(SearchRow {
+                kind: s("fix"),
+                title: s(f.label),
+                subtitle: s(f.description),
+                target: s(f.id),
+            });
+        }
+    }
+    out
+}
+
+fn refresh_setup(w: &AppWindow) {
+    let st = setup::get_setup();
+    w.set_setup_needed(st.needed);
+    w.set_setup_step(st.step as i32);
+    w.set_setup_count(st.step_count as i32);
+    w.set_setup_timezone(s(st.timezone));
+    w.set_has_breadcrumbs(st.has_breadcrumbs);
+    w.set_snapper(st.snapper);
+    let names = [
+        "Welcome",
+        "Timezone",
+        "Network",
+        "Updates",
+        "Snapshots",
+        "Finish",
+    ];
+    let items: Vec<SetupItem> = names
+        .iter()
+        .enumerate()
+        .map(|(i, title)| SetupItem {
+            title: s(format!("{}. {title}", i + 1)),
+            detail: s(""),
+        })
+        .collect();
+    w.set_setup_items(ModelRc::new(VecModel::from(items)));
+}
+
+fn refresh_all(w: &AppWindow) {
+    refresh_guides(w);
+    refresh_keys(w);
+    refresh_fixes(w);
+    refresh_symptoms(w);
+    refresh_setup(w);
+}
+
+fn open_page(w: &AppWindow, state: &Rc<RefCell<UiState>>, page: &str) {
+    w.set_page(s(page));
+    w.set_status(s(""));
+    if page == "home" || page == "setup" {
+        refresh_all(w);
+    }
+    let p = content::get_prefs();
+    w.set_setup_needed(p.setup_needed);
+    w.set_mode(s(p.mode));
+    let _ = state;
+}
+
+pub fn init(w: &AppWindow, initial: &str) {
+    let state = Rc::new(RefCell::new(UiState::default()));
+    w.set_nav(ModelRc::new(VecModel::from(vec![
+        NavItem {
+            id: s("home"),
+            label: s("Home"),
+        },
+        NavItem {
+            id: s("guides"),
+            label: s("Guides"),
+        },
+        NavItem {
+            id: s("keybinds"),
+            label: s("Shortcuts"),
+        },
+        NavItem {
+            id: s("fix"),
+            label: s("Fixes"),
+        },
+        NavItem {
+            id: s("setup"),
+            label: s("Setup"),
+        },
+        NavItem {
+            id: s("settings"),
+            label: s("Settings"),
+        },
+    ])));
+    refresh_all(w);
+    let p = content::get_prefs();
+    w.set_resident(window::resident());
+    w.set_mode(s(p.mode));
+    w.set_setup_needed(p.setup_needed);
+    if let Some(pending) = window::take_pending_suggestion() {
+        w.set_suggestion(s(pending));
+    }
+    let page = match initial {
+        "" => "home",
+        p => p,
+    };
+    open_page(w, &state, page);
+    if initial.starts_with("guide:") {
+        open_guide_ui(w, &state, initial.trim_start_matches("guide:"));
+    }
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_open_page(move |page| {
+        if let Some(w) = weak.upgrade() {
+            open_page(&w, &st, page.as_str());
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_back(move || {
+        if let Some(w) = weak.upgrade() {
+            if w.get_page() == "guide" {
+                open_page(&w, &st, "guides");
+            } else {
+                open_page(&w, &st, "home");
+            }
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_open_guide(move |id| {
+        if let Some(w) = weak.upgrade() {
+            open_guide_ui(&w, &st, id.as_str());
+        }
+    });
+    let weak = w.as_weak();
+    w.on_try_keybind(move |id| {
+        if let Some(w) = weak.upgrade() {
+            w.set_status(s(match actions::try_keybind(id.to_string()) {
+                Ok(()) => "Try it".into(),
+                Err(e) => e,
+            }));
+        }
+    });
+    let weak = w.as_weak();
+    w.on_rebind_keybind(move |id| {
+        if let Some(w) = weak.upgrade() {
+            w.set_status(s(
+                match actions::rebind_keybind(id.to_string(), String::new()) {
+                    Ok(()) => "Recorder opened".into(),
+                    Err(e) => e,
+                },
+            ));
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_guide_action(move |act| {
+        if let Some(w) = weak.upgrade() {
+            let (cat, id) = st.borrow().guide.clone().unwrap_or_default();
+            let n: usize = act.parse().unwrap_or(0);
+            let simplified = st.borrow().simplified;
+            w.set_status(s(match actions::run_guide_action(cat, id, simplified, n) {
+                Ok(()) => "Done".into(),
+                Err(e) => e,
+            }));
+            refresh_all(&w);
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_fix_run(move |id, needs_confirm| {
+        if let Some(w) = weak.upgrade() {
+            let id = id.to_string();
+            let armed = st.borrow().armed_fix.clone() == Some(id.clone());
+            if needs_confirm && !armed {
+                st.borrow_mut().armed_fix = Some(id);
+                w.set_status(s("Press the fix again to confirm"));
+                return;
+            }
+            st.borrow_mut().armed_fix = None;
+            match actions::run_fix(id, true) {
+                Ok(true) => w.set_status(s("Fix applied")),
+                Ok(false) => w.set_status(s("Fix did not change anything")),
+                Err(e) => w.set_status(s(e)),
+            }
+            refresh_all(&w);
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_symptom_run(move |target| {
+        if let Some(w) = weak.upgrade() {
+            let target = target.to_string();
+            let armed = st.borrow().armed_fix.clone() == Some(target.clone());
+            if !armed {
+                st.borrow_mut().armed_fix = Some(target);
+                w.set_status(s("Press the step again to confirm"));
+                return;
+            }
+            st.borrow_mut().armed_fix = None;
+            let mut it = target.splitn(2, '|');
+            let tree = it.next().unwrap_or("").to_string();
+            let node = it.next().unwrap_or("").to_string();
+            match actions::run_symptom_fix(tree, node, true) {
+                Ok(_) => w.set_status(s("Done")),
+                Err(e) => w.set_status(s(e)),
+            }
+        }
+    });
+    let weak = w.as_weak();
+    w.on_search_changed(move |q| {
+        if let Some(w) = weak.upgrade() {
+            let rows = search_rows(&q);
+            w.set_results(ModelRc::new(VecModel::from(rows)));
+            w.set_page(s("search"));
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_search_open(move |kind, target| {
+        if let Some(w) = weak.upgrade() {
+            match kind.as_str() {
+                "guide" => open_guide_ui(&w, &st, target.as_str()),
+                "fix" => {
+                    let _ = actions::run_fix(target.to_string(), true);
+                    w.set_status(s("Fix ran"));
+                }
+                "keybind" => {
+                    let _ = actions::try_keybind(target.to_string());
+                    w.set_status(s("Try it"));
+                }
+                "command" => {
+                    let r = actions::run_gallery_command(target.to_string());
+                    w.set_status(s(r.err().unwrap_or_else(|| "Opened".into())));
+                }
+                _ => {}
+            }
+        }
+    });
+    let weak = w.as_weak();
+    w.on_dismiss_suggestion(move || {
+        if let Some(w) = weak.upgrade() {
+            window::dismiss_suggestion();
+            w.set_suggestion(s(""));
+        }
+    });
+    let weak = w.as_weak();
+    w.on_set_resident(move |on| {
+        if let Some(w) = weak.upgrade() {
+            window::set_resident(on);
+            w.set_resident(on);
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_toggle_simplified(move || {
+        if let Some(w) = weak.upgrade() {
+            let now = {
+                let mut s = st.borrow_mut();
+                s.simplified = !s.simplified;
+                s.simplified
+            };
+            w.set_simplified(now);
+            refresh_guides(&w);
+            if let Some((cat, id)) = st.borrow().guide.clone() {
+                open_guide_ui(&w, &st, &format!("{cat}|{id}"));
+            }
+        }
+    });
+    let weak = w.as_weak();
+    w.on_close_window(move || {
+        if let Some(w) = weak.upgrade() {
+            if !window::resident() {
+                window::close_requested(false);
+                w.hide().ok();
+            }
+        }
+    });
+    let weak = w.as_weak();
+    let st = state.clone();
+    w.on_set_mode(move |mode| {
+        if let Some(w) = weak.upgrade() {
+            actions::set_mode(mode.to_string());
+            w.set_mode(mode);
+            open_page(&w, &st, "keybinds");
+        }
+    });
+    let weak = w.as_weak();
+    w.on_start_tour(move || {
+        if let Some(w) = weak.upgrade() {
+            let out = actions::start_tour();
+            w.set_status(s(if out.tour_started {
+                "Tour started".into()
+            } else {
+                out.message
+            }));
+            if out.tour_started {
+                w.hide().ok();
+            }
+        }
+    });
+    let weak = w.as_weak();
+    w.on_report_problem(move || {
+        actions::report_problem();
+        if let Some(w) = weak.upgrade() {
+            w.set_status(s("Thanks, a bug report was opened"));
+        }
+    });
+    let weak = w.as_weak();
+    w.on_setup_step_changed(move |step| {
+        if let Some(w) = weak.upgrade() {
+            setup::set_setup_step(step.max(0) as usize);
+            refresh_setup(&w);
+        }
+    });
+    let weak = w.as_weak();
+    w.on_setup_timezone_changed(move |tz| {
+        if let Some(w) = weak.upgrade() {
+            let out = setup::apply_timezone(tz.to_string());
+            w.set_status(s(out.message));
+            refresh_setup(&w);
+        }
+    });
+    w.on_setup_open_network(setup::open_network_tool);
+    let weak = w.as_weak();
+    w.on_setup_open_updates(move || {
+        setup::open_updates_tool();
+        if let Some(w) = weak.upgrade() {
+            refresh_setup(&w);
+        }
+    });
+    let weak = w.as_weak();
+    w.on_setup_snapshot(move || {
+        if let Some(w) = weak.upgrade() {
+            let out = setup::create_snapshot();
+            w.set_status(s(out.message));
+            refresh_setup(&w);
+        }
+    });
+    let weak = w.as_weak();
+    w.on_setup_finish(move || {
+        if let Some(w) = weak.upgrade() {
+            let out = setup::finish_setup();
+            w.set_status(s(out.message));
+            if out.tour_started {
+                w.hide().ok();
+            }
+            refresh_all(&w);
+        }
+    });
+    let weak = w.as_weak();
+    w.on_dismiss_fix(move || {
+        if let Some(w) = weak.upgrade() {
+            w.set_status(s(""));
+        }
+    });
+}
+
+fn refresh_keys(w: &AppWindow) {
+    let kb = content::keybinds_view(&breadhelp_core::content::keybinds::load());
+    let rows: Vec<KeyRow> = kb
+        .rows
+        .into_iter()
+        .map(|r| KeyRow {
+            id: s(r.combo_id.unwrap_or_default()),
+            combo: s(r.caps.join(" + ")),
+            label: s(r.label),
+            category: s(r.category),
+            tryable: r.can_try,
+        })
+        .collect();
+    w.set_key_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+fn refresh_fixes(w: &AppWindow) {
+    let fixes: Vec<FixRow> = content::list_fixes()
+        .into_iter()
+        .map(|f| FixRow {
+            id: s(f.id),
+            title: s(f.label),
+            description: s(f.description),
+            confirm: f.requires_confirm,
+        })
+        .collect();
+    w.set_fixes(ModelRc::new(VecModel::from(fixes)));
+}
+
+fn refresh_symptoms(w: &AppWindow) {
+    let mut rows = Vec::new();
+    for tree in content::list_symptoms() {
+        for node in tree.nodes {
+            rows.push(SymptomRow {
+                id: s(format!("{}|{}|{}", tree.id, node.id, node.requires_confirm)),
+                label: s(node.prompt),
+            });
+        }
+    }
+    w.set_symptoms(ModelRc::new(VecModel::from(rows)));
+}
+
+pub fn show_page(w: &AppWindow, page: &str) {
+    let state = Rc::new(RefCell::new(UiState::default()));
+    open_page(w, &state, page);
+}

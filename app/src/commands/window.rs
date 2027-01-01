@@ -1,12 +1,11 @@
 //! Window state, presence and the pending suggestion banner.
-//! The Tauri window is gone; the Slint app owns visibility and routing.
+//! The Slint app owns visibility and routing.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use breadhelp_core::config::State;
 use breadhelp_core::services::{breadd, pidfile};
-use breadhelp_core::tourctl;
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Open {
@@ -17,13 +16,19 @@ pub struct Open {
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
 static RESIDENT: Mutex<Option<bool>> = Mutex::new(None);
 
-pub fn window_pid() -> pidfile::PidFile { pidfile::PidFile::named("breadhelp-window", "breadhelp") }
-
-pub fn runtime_dir() -> PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+pub fn window_pid() -> pidfile::PidFile {
+    pidfile::PidFile::named("breadhelp-window", "breadhelp")
 }
 
-pub fn presence_path() -> PathBuf { runtime_dir().join("breadhelp-window.json") }
+pub fn runtime_dir() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+pub fn presence_path() -> PathBuf {
+    runtime_dir().join("breadhelp-window.json")
+}
 
 pub fn save_pending_suggestion(id: &str) {
     let path = runtime_dir().join("breadhelp-pending-suggestion");
@@ -35,7 +40,9 @@ pub fn take_pending_suggestion() -> Option<String> {
     let id = std::fs::read_to_string(&path).ok()?;
     let _ = std::fs::remove_file(&path);
     let id = id.trim();
-    if id.is_empty() { return None; }
+    if id.is_empty() {
+        return None;
+    }
     breadd::resolve(id).map(|s| s.text)
 }
 
@@ -44,23 +51,38 @@ pub fn get_open_state() -> Open {
 }
 
 pub fn set_open_state(page: &str, suggestion: Option<String>) {
-    if let Ok(mut g) = OPEN.lock() { *g = Some(Open { page: page.to_string(), suggestion }); }
+    if let Ok(mut g) = OPEN.lock() {
+        *g = Some(Open {
+            page: page.to_string(),
+            suggestion,
+        });
+    }
 }
 
 pub fn dismiss_suggestion() {
-    if let Ok(mut g) = OPEN.lock() { if let Some(o) = g.as_mut() { o.suggestion = None; } }
+    if let Ok(mut g) = OPEN.lock() {
+        if let Some(o) = g.as_mut() {
+            o.suggestion = None;
+        }
+    }
 }
 
 pub fn resident() -> bool {
-    if let Some(on) = RESIDENT.lock().ok().and_then(|g| *g) { return on; }
+    if let Some(on) = RESIDENT.lock().ok().and_then(|g| *g) {
+        return on;
+    }
     let on = State::load().resident();
-    if let Ok(mut g) = RESIDENT.lock() { *g = Some(on); }
+    if let Ok(mut g) = RESIDENT.lock() {
+        *g = Some(on);
+    }
     on
 }
 
 pub fn set_resident(on: bool) {
     State::load().set_resident(on);
-    if let Ok(mut g) = RESIDENT.lock() { *g = Some(on); }
+    if let Ok(mut g) = RESIDENT.lock() {
+        *g = Some(on);
+    }
 }
 
 pub fn presence_started() {
@@ -81,5 +103,7 @@ pub fn open_window(page: &str) {
 }
 
 pub fn close_requested(show_tour: bool) {
-    if show_tour { presence_ended(); }
+    if show_tour {
+        presence_ended();
+    }
 }

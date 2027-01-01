@@ -22,7 +22,12 @@ pub fn confirm_guard(label: &str, requires_confirm: bool, confirmed: bool) -> Re
 
 /// The command a run is about to execute, returned only after the gate has
 /// passed. Both run commands call this, so neither can drop the check.
-fn confirmed_command(label: &str, requires_confirm: bool, command: &str, confirmed: bool) -> Result<String, String> {
+fn confirmed_command(
+    label: &str,
+    requires_confirm: bool,
+    command: &str,
+    confirmed: bool,
+) -> Result<String, String> {
     confirm_guard(label, requires_confirm, confirmed)?;
     Ok(command.to_string())
 }
@@ -44,13 +49,23 @@ pub fn run_symptom_fix(tree: String, node: String, confirmed: bool) -> Result<bo
         .and_then(|t| t.node(&node))
         .and_then(|n| n.fix.as_ref())
         .ok_or_else(|| format!("no fix at {tree}:{node}"))?;
-    let command = confirmed_command(&fix.description, fix.requires_confirm, &fix.command, confirmed)?;
+    let command = confirmed_command(
+        &fix.description,
+        fix.requires_confirm,
+        &fix.command,
+        confirmed,
+    )?;
     Ok(exec::run_status(&command))
 }
 
 /// The `action`-th `[Run]`/`[Terminal]` button of a guide, counted the same
 /// way `content::get_guide` numbered them.
-pub fn run_guide_action(category: String, id: String, simplified: bool, action: usize) -> Result<(), String> {
+pub fn run_guide_action(
+    category: String,
+    id: String,
+    simplified: bool,
+    action: usize,
+) -> Result<(), String> {
     let body = super::content::guide_body(&category, &id, simplified).ok_or("unknown guide")?;
     let span = markdown::parse(&body)
         .into_iter()
@@ -87,7 +102,10 @@ pub fn run_gallery_command(name: String) -> Result<(), String> {
 /// (a bind's real action can be "log out").
 pub fn try_keybind(combo_id: String) -> Result<(), String> {
     let binds = keybinds::load();
-    let bind = binds.iter().find(|b| b.combo_id == combo_id).ok_or("unknown keybind")?;
+    let bind = binds
+        .iter()
+        .find(|b| b.combo_id == combo_id)
+        .ok_or("unknown keybind")?;
     let demo = bind.demo_cmd.as_ref().ok_or("this keybind has no demo")?;
     exec::run(demo);
     Ok(())
@@ -97,12 +115,22 @@ pub fn try_keybind(combo_id: String) -> Result<(), String> {
 /// the page). Resets on the next Hyprland reload or login.
 pub fn rebind_keybind(combo_id: String, new_combo: String) -> Result<(), String> {
     let binds = keybinds::load();
-    let bind = binds.iter().find(|b| b.combo_id == combo_id).ok_or("unknown keybind")?;
-    let raw = bind.raw.as_ref().ok_or("only app-launching keybinds can be changed here")?;
+    let bind = binds
+        .iter()
+        .find(|b| b.combo_id == combo_id)
+        .ok_or("unknown keybind")?;
+    let raw = bind
+        .raw
+        .as_ref()
+        .ok_or("only app-launching keybinds can be changed here")?;
     keybinds::validate_combo(&new_combo)?;
     // Hyprland would silently replace whatever else is on that combo.
     if let Some(taken) = keybinds::find(&binds, &new_combo).filter(|b| b.combo_id != combo_id) {
-        return Err(format!("{} is already \"{}\"", taken.caps.join(" + "), taken.action));
+        return Err(format!(
+            "{} is already \"{}\"",
+            taken.caps.join(" + "),
+            taken.action
+        ));
     }
     let mods_key = keybinds::to_hypr_mods_key(&new_combo);
     hyprland::rebind_temp(&format!("{mods_key},{raw}"))
@@ -118,7 +146,14 @@ pub fn set_mode(mode: String) {
 }
 
 /// BOS Settings pages this window links to.
-const SETTINGS_PAGES: &[&str] = &["keybinds", "network", "updates", "sound", "displays", "snapshots"];
+const SETTINGS_PAGES: &[&str] = &[
+    "keybinds",
+    "network",
+    "updates",
+    "sound",
+    "displays",
+    "snapshots",
+];
 pub fn open_settings(page: String) -> Result<(), String> {
     if !SETTINGS_PAGES.contains(&page.as_str()) {
         return Err(format!("unknown settings page {page:?}"));
@@ -139,11 +174,17 @@ pub fn start_tour() -> super::TourOutcome {
     tourctl::spawn_tour(&["--onboard"]);
     let started = super::wait_for_tour();
     if started {
-        super::TourOutcome { ok: true, message: "Starting the tour...".into(), tour_started: true }
+        super::TourOutcome {
+            ok: true,
+            message: "Starting the tour...".into(),
+            tour_started: true,
+        }
     } else {
         super::TourOutcome {
             ok: false,
-            message: "The tour didn't start. Check that breadhelp-tour is installed, then try again.".into(),
+            message:
+                "The tour didn't start. Check that breadhelp-tour is installed, then try again."
+                    .into(),
             tour_started: false,
         }
     }
@@ -180,11 +221,16 @@ mod tests {
 
     #[test]
     fn both_run_commands_apply_the_gate_before_returning_a_command() {
-        assert!(confirmed_command("Reset the network", true, "nmcli radio wifi off", false).is_err());
+        assert!(
+            confirmed_command("Reset the network", true, "nmcli radio wifi off", false).is_err()
+        );
         assert_eq!(
             confirmed_command("Reset the network", true, "nmcli radio wifi off", true).unwrap(),
             "nmcli radio wifi off"
         );
-        assert_eq!(confirmed_command("Fix sound", false, "true", false).unwrap(), "true");
+        assert_eq!(
+            confirmed_command("Fix sound", false, "true", false).unwrap(),
+            "true"
+        );
     }
 }

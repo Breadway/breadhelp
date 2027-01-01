@@ -33,8 +33,8 @@ pub enum Early {
     Onboard,
 }
 
-/// Kept in step with [`parse`] and the page ids the frontend understands
-/// (`Page` in `frontend/src/lib/api.ts`).
+/// Kept in step with [`parse`] and the page ids the Slint UI understands
+/// (the page ids in `ui/app.slint`).
 pub const USAGE: &str = concat!(
     "breadhelp ",
     env!("CARGO_PKG_VERSION"),
@@ -57,7 +57,7 @@ pub const USAGE: &str = concat!(
 );
 
 pub fn early(args: &[String]) -> Option<Early> {
-    // Answer help and version before anything that could start GTK or Tauri,
+    // Answer help and version before anything that could start Slint or GTK,
     // take the single-instance hand-off, or talk to breadd. Every other flag
     // is still parsed below.
     for arg in args.iter().skip(1) {

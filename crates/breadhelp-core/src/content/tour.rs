@@ -117,7 +117,11 @@ pub fn parse(text: &str) -> Result<Vec<Step>, toml::de::Error> {
 /// user root, system roots (including bakery's `/usr/local` prefix), then the
 /// copy embedded in the binary. Same "user copy wins" precedent.
 pub fn load() -> Vec<Step> {
-    let subpath = if bread_utils::knead::is_running() { KNEAD_TOUR_SUBPATH } else { TOUR_SUBPATH };
+    let subpath = if bread_utils::knead::is_running() {
+        KNEAD_TOUR_SUBPATH
+    } else {
+        TOUR_SUBPATH
+    };
     let Some(text) = super::content_file(subpath) else {
         return Vec::new();
     };
@@ -140,7 +144,8 @@ mod tests {
         let text = super::super::embedded_file(TOUR_SUBPATH).expect("embedded onboarding.toml");
         let steps = parse(text).unwrap();
         assert!(!steps.is_empty());
-        let text = super::super::embedded_file(KNEAD_TOUR_SUBPATH).expect("embedded onboarding-knead.toml");
+        let text = super::super::embedded_file(KNEAD_TOUR_SUBPATH)
+            .expect("embedded onboarding-knead.toml");
         assert_eq!(parse(text).unwrap().len(), steps.len());
     }
 

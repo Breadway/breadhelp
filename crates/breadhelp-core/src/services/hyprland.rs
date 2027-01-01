@@ -36,7 +36,10 @@ pub fn rebind_temp(bind_value: &str) -> Result<(), String> {
     if out.success && reply == "ok" {
         Ok(())
     } else if reply.is_empty() {
-        Err(format!("hyprctl eval produced no reply ({})", out.stderr.trim()))
+        Err(format!(
+            "hyprctl eval produced no reply ({})",
+            out.stderr.trim()
+        ))
     } else {
         Err(format!("hyprctl eval replied {reply:?}"))
     }
@@ -90,9 +93,14 @@ fn parse_bind(bind_value: &str) -> Result<(Vec<&str>, &str, &str), String> {
         return Err(format!("bind {bind_value:?} has no key"));
     }
     if dispatcher != "exec" || args.is_empty() {
-        return Err(format!("bind {bind_value:?}: only `exec,<command>` binds can be applied"));
+        return Err(format!(
+            "bind {bind_value:?}: only `exec,<command>` binds can be applied"
+        ));
     }
-    let mods = mods.split(|c: char| c == '_' || c.is_whitespace()).filter(|m| !m.is_empty()).collect();
+    let mods = mods
+        .split(|c: char| c == '_' || c.is_whitespace())
+        .filter(|m| !m.is_empty())
+        .collect();
     Ok((mods, key, args))
 }
 
@@ -129,11 +137,15 @@ fn query_json(query: &str) -> Option<serde_json::Value> {
 }
 
 pub fn clients() -> Vec<Client> {
-    query_json("clients").and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    query_json("clients")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
 }
 
 pub fn monitors() -> Vec<Monitor> {
-    query_json("monitors").and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+    query_json("monitors")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
 }
 
 /// `hyprctl -j layers` nests surfaces as `{monitor_name: {levels: {level: [surface]}}}`
@@ -183,7 +195,10 @@ mod tests {
             knead_bind("SUPER_SHIFT,U,exec,sh -c 'a, b'").unwrap(),
             serde_json::json!({ "mods": ["SUPER", "SHIFT"], "key": "U", "action": "exec", "command": "sh -c 'a, b'" })
         );
-        assert_eq!(knead_bind(",F5,exec,x").unwrap()["mods"], serde_json::json!([]));
+        assert_eq!(
+            knead_bind(",F5,exec,x").unwrap()["mods"],
+            serde_json::json!([])
+        );
     }
 
     #[test]

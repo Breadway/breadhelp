@@ -26,7 +26,10 @@ impl PidFile {
 
     /// `<runtime dir>/<name>.pid`, owned by a process whose comm is `comm`.
     pub fn named(name: &str, comm: &'static str) -> Self {
-        Self { path: runtime_dir().join(format!("{name}.pid")), comm }
+        Self {
+            path: runtime_dir().join(format!("{name}.pid")),
+            comm,
+        }
     }
 
     pub fn path(&self) -> &std::path::Path {
@@ -49,7 +52,11 @@ impl PidFile {
 
     /// The pid in the file, if any. Whether it is alive is [`Self::alive`].
     pub fn pid(&self) -> Option<u32> {
-        std::fs::read_to_string(&self.path).ok()?.trim().parse().ok()
+        std::fs::read_to_string(&self.path)
+            .ok()?
+            .trim()
+            .parse()
+            .ok()
     }
 
     pub fn alive(&self) -> bool {
@@ -75,7 +82,12 @@ mod tests {
         // This test process is not named "breadhelp-nope".
         let f = PidFile::new_unchecked(dir.join("x.pid"), "breadhelp-nope");
         // A prefix of this test binary's own name must not count either.
-        let own: String = std::fs::read_to_string("/proc/self/comm").unwrap().trim().chars().take(3).collect();
+        let own: String = std::fs::read_to_string("/proc/self/comm")
+            .unwrap()
+            .trim()
+            .chars()
+            .take(3)
+            .collect();
         let leaked: &'static str = Box::leak(own.into_boxed_str());
         let prefix = PidFile::new_unchecked(dir.join("y.pid"), leaked);
         prefix.write();

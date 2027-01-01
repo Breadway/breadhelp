@@ -3,7 +3,7 @@
 //! directory.
 //!
 //! This intentionally uses `ContentStore::load`, the same entry point the
-//! Tauri commands use. It never scans the repo's `content/` tree through
+//! Slint callbacks use. It never scans the repo's `content/` tree through
 //! `CARGO_MANIFEST_DIR`; the bytes must come from the installed layout or the
 //! embedded fallback compiled into the binary.
 

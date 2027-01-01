@@ -77,7 +77,11 @@ pub fn parse(text: &str) -> Vec<Keybind> {
             return Vec::new();
         }
     };
-    let default_mods = if file.default_mods.is_empty() { vec!["SUPER".to_string()] } else { file.default_mods };
+    let default_mods = if file.default_mods.is_empty() {
+        vec!["SUPER".to_string()]
+    } else {
+        file.default_mods
+    };
 
     file.bindings
         .into_iter()
@@ -88,15 +92,26 @@ pub fn parse(text: &str) -> Vec<Keybind> {
             let raw_mods = entry.mods.unwrap_or_else(|| default_mods.clone());
             let mods = keys::sort_mods(&raw_mods);
             let key = keys::canonical(&entry.key);
-            let combo = if mods.is_empty() { key.clone() } else { format!("{} + {key}", mods.join(" + ")) };
-            let raw = (entry.action == "exec").then(|| entry.command.clone()).flatten().map(|c| format!("exec,{c}"));
+            let combo = if mods.is_empty() {
+                key.clone()
+            } else {
+                format!("{} + {key}", mods.join(" + "))
+            };
+            let raw = (entry.action == "exec")
+                .then(|| entry.command.clone())
+                .flatten()
+                .map(|c| format!("exec,{c}"));
             Keybind {
                 combo_id: keys::combo_id(&mods, &key),
                 caps: keys::display_combo(&mods, &key),
                 combo,
                 mods,
                 key,
-                action: tidy_label(entry.label.as_deref(), entry.command.as_deref(), &entry.action),
+                action: tidy_label(
+                    entry.label.as_deref(),
+                    entry.command.as_deref(),
+                    &entry.action,
+                ),
                 kind: entry.action,
                 category: entry.category,
                 demo_cmd: entry.demo_cmd,
@@ -139,13 +154,21 @@ fn tidy_label(label: Option<&str>, command: Option<&str>, action: &str) -> Strin
     };
     let mut words: Vec<&str> = cmd.split_whitespace().collect();
     // `bash -c breadbox`, `sh -c '...'`: the program is after the -c.
-    if matches!(words.first().map(|w| w.rsplit('/').next().unwrap_or(w)), Some("bash" | "sh")) && words.get(1) == Some(&"-c") {
+    if matches!(
+        words.first().map(|w| w.rsplit('/').next().unwrap_or(w)),
+        Some("bash" | "sh")
+    ) && words.get(1) == Some(&"-c")
+    {
         words.drain(..2);
     }
     let Some(first) = words.first() else {
         return raw.unwrap_or(action).to_string();
     };
-    let prog = first.trim_matches(|c| c == '\'' || c == '"').rsplit('/').next().unwrap_or(first);
+    let prog = first
+        .trim_matches(|c| c == '\'' || c == '"')
+        .rsplit('/')
+        .next()
+        .unwrap_or(first);
     let prog = prog.strip_suffix("-single").unwrap_or(prog);
     if let Some((_, name)) = KNOWN_APPS.iter().find(|(p, _)| *p == prog) {
         return name.to_string();
@@ -175,9 +198,15 @@ pub fn validate_combo(combo: &str) -> Result<(), String> {
     let Some((key, mods)) = tokens.split_last() else {
         return Err("press a key combination first".into());
     };
-    let plain = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':');
+    let plain = |t: &str| {
+        !t.is_empty()
+            && t.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':')
+    };
     if let Some(bad) = mods.iter().find(|m| !keys::is_modifier(m)) {
-        return Err(format!("\"{bad}\" isn't a modifier (use super, ctrl, alt, shift)"));
+        return Err(format!(
+            "\"{bad}\" isn't a modifier (use super, ctrl, alt, shift)"
+        ));
     }
     if keys::is_modifier(key) {
         return Err("add a key after the modifiers".into());
@@ -250,9 +279,34 @@ fn family(key: &str) -> Option<Family> {
 /// Display order of a key inside its family.
 fn family_rank(key: &str) -> usize {
     const ORDER: &[&str] = &[
-        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "left", "up", "down", "right", "h", "j", "k", "l",
-        "bracketleft", "bracketright", "mouse_up", "mouse_down", "xf86audiolowervolume", "xf86audioraisevolume",
-        "xf86monbrightnessdown", "xf86monbrightnessup", "xf86audioprev", "xf86audionext",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "0",
+        "left",
+        "up",
+        "down",
+        "right",
+        "h",
+        "j",
+        "k",
+        "l",
+        "bracketleft",
+        "bracketright",
+        "mouse_up",
+        "mouse_down",
+        "xf86audiolowervolume",
+        "xf86audioraisevolume",
+        "xf86monbrightnessdown",
+        "xf86monbrightnessup",
+        "xf86audioprev",
+        "xf86audionext",
     ];
     ORDER.iter().position(|k| *k == key).unwrap_or(usize::MAX)
 }
@@ -303,7 +357,12 @@ pub fn rows(binds: &[Keybind]) -> Vec<Row> {
 fn family_row(binds: &[Keybind], fam: Family, members: Vec<usize>) -> Row {
     let first = &binds[members[0]];
     if members.len() == 1 {
-        return Row { caps: first.caps.clone(), label: first.action.clone(), category: first.category.clone(), members };
+        return Row {
+            caps: first.caps.clone(),
+            label: first.action.clone(),
+            category: first.category.clone(),
+            members,
+        };
     }
     let mut caps: Vec<String> = first.mods.iter().map(|m| keys::display(m)).collect();
     let member_keys: Vec<&str> = members.iter().map(|j| binds[*j].key.as_str()).collect();
@@ -313,7 +372,13 @@ fn family_row(binds: &[Keybind], fam: Family, members: Vec<usize>) -> Row {
             caps.push(format!("{a} – {b}"));
         }
         Family::Arrows | Family::Vim => {
-            caps.push(member_keys.iter().map(|k| keys::display(k)).collect::<Vec<_>>().join(" "));
+            caps.push(
+                member_keys
+                    .iter()
+                    .map(|k| keys::display(k))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
         }
         Family::Scroll => caps.push("Scroll".to_string()),
         Family::Brackets | Family::Volume | Family::Brightness | Family::Tracks => {
@@ -321,26 +386,44 @@ fn family_row(binds: &[Keybind], fam: Family, members: Vec<usize>) -> Row {
         }
     }
     let labels: Vec<&str> = members.iter().map(|j| binds[*j].action.as_str()).collect();
-    Row { caps, label: merge_labels(&labels, fam), category: first.category.clone(), members }
+    Row {
+        caps,
+        label: merge_labels(&labels, fam),
+        category: first.category.clone(),
+        members,
+    }
 }
 
 /// One label for a family, from its members' labels: the shared leading
 /// words, plus a range (`1 to 10`) or the differing tails (`up / down`).
 fn merge_labels(labels: &[&str], fam: Family) -> String {
     let cleaned: Vec<String> = labels.iter().map(|l| strip_parens(l)).collect();
-    let words: Vec<Vec<&str>> = cleaned.iter().map(|l| l.split_whitespace().collect()).collect();
+    let words: Vec<Vec<&str>> = cleaned
+        .iter()
+        .map(|l| l.split_whitespace().collect())
+        .collect();
     let shortest = words.iter().map(Vec::len).min().unwrap_or(0);
     let mut common = 0;
-    while common < shortest && words.iter().all(|w| w[common].eq_ignore_ascii_case(words[0][common])) {
+    while common < shortest
+        && words
+            .iter()
+            .all(|w| w[common].eq_ignore_ascii_case(words[0][common]))
+    {
         common += 1;
     }
     let prefix = words[0][..common].join(" ");
     let tails: Vec<String> = words.iter().map(|w| w[common..].join(" ")).collect();
 
     if matches!(fam, Family::Arrows | Family::Vim) || tails.iter().all(String::is_empty) {
-        return if prefix.is_empty() { cleaned[0].clone() } else { prefix };
+        return if prefix.is_empty() {
+            cleaned[0].clone()
+        } else {
+            prefix
+        };
     }
-    let numeric = tails.iter().all(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()));
+    let numeric = tails
+        .iter()
+        .all(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()));
     let tail = if numeric {
         format!("{} to {}", tails[0], tails[tails.len() - 1])
     } else {
@@ -395,9 +478,18 @@ mod tests {
     #[test]
     fn find_matches_symbols_against_keysym_names() {
         let binds = parse(SAMPLE);
-        assert_eq!(find(&binds, "super + ,").map(|b| b.action.as_str()), Some("Open BOS Settings"));
-        assert_eq!(find(&binds, "super + space").map(|b| b.combo_id.as_str()), Some("super+space"));
-        assert_eq!(find(&binds, "super + shift + esc").map(|b| b.kind.as_str()), Some("exit"));
+        assert_eq!(
+            find(&binds, "super + ,").map(|b| b.action.as_str()),
+            Some("Open BOS Settings")
+        );
+        assert_eq!(
+            find(&binds, "super + space").map(|b| b.combo_id.as_str()),
+            Some("super+space")
+        );
+        assert_eq!(
+            find(&binds, "super + shift + esc").map(|b| b.kind.as_str()),
+            Some("exit")
+        );
         assert!(find(&binds, "super + q").is_none());
     }
 
@@ -455,15 +547,38 @@ mod tests {
 
     #[test]
     fn run_labels_become_readable_names() {
-        assert_eq!(tidy_label(Some("Run: bash -c breadbox"), Some("bash -c breadbox"), "exec"), "Open the app launcher");
-        assert_eq!(tidy_label(Some("Run: steam"), Some("steam"), "exec"), "Open steam");
         assert_eq!(
-            tidy_label(Some("Run: /home/u/.local/bin/zen-browser-single"), None, "exec"),
+            tidy_label(
+                Some("Run: bash -c breadbox"),
+                Some("bash -c breadbox"),
+                "exec"
+            ),
+            "Open the app launcher"
+        );
+        assert_eq!(
+            tidy_label(Some("Run: steam"), Some("steam"), "exec"),
+            "Open steam"
+        );
+        assert_eq!(
+            tidy_label(
+                Some("Run: /home/u/.local/bin/zen-browser-single"),
+                None,
+                "exec"
+            ),
             "Open zen-browser"
         );
-        assert_eq!(tidy_label(Some("Run: hyprshot -m output"), None, "exec"), "Take a screenshot");
-        assert_eq!(tidy_label(None, Some("breadclip"), "exec"), "Clipboard history");
-        assert_eq!(tidy_label(Some("Lock screen"), Some("loginctl lock-session"), "exec"), "Lock screen");
+        assert_eq!(
+            tidy_label(Some("Run: hyprshot -m output"), None, "exec"),
+            "Take a screenshot"
+        );
+        assert_eq!(
+            tidy_label(None, Some("breadclip"), "exec"),
+            "Clipboard history"
+        );
+        assert_eq!(
+            tidy_label(Some("Lock screen"), Some("loginctl lock-session"), "exec"),
+            "Lock screen"
+        );
         assert_eq!(tidy_label(None, None, "fullscreen"), "fullscreen");
     }
 

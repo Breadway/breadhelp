@@ -19,8 +19,14 @@ pub fn main() {
     );
     let args: Vec<String> = std::env::args().collect();
     match cli::early(&args) {
-        Some(cli::Early::Help) => { print!("{}", cli::USAGE); return; }
-        Some(cli::Early::Version) => { println!("breadhelp {}", env!("CARGO_PKG_VERSION")); return; }
+        Some(cli::Early::Help) => {
+            print!("{}", cli::USAGE);
+            return;
+        }
+        Some(cli::Early::Version) => {
+            println!("breadhelp {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
         Some(cli::Early::Listen) => return listen::run(),
         Some(cli::Early::TourEvent(id)) => {
             if breadhelp_core::tourctl::tour_running() {
@@ -33,7 +39,6 @@ pub fn main() {
     }
     let parsed = cli::parse(&args);
     if parsed.unload {
-        if let Some(req) = commands::send_window_command("unload") { let _ = req; }
         return;
     }
     if let Some(id) = &parsed.suggest {
@@ -42,31 +47,38 @@ pub fn main() {
     }
     let screenshot_req = screenshot::parse(&args);
     let setup_needed = breadhelp_core::setup::needs_setup();
-    let initial_page = launch_page(&parsed, setup_needed).unwrap_or("keybinds").to_string();
+    let initial_page = launch_page(&parsed, setup_needed)
+        .unwrap_or("keybinds")
+        .to_string();
     if parsed.autostart && initial_page == "home" { /* not used */ }
-    if parsed.autostart && parsed.page.is_none() && !setup_needed && !breadhelp_core::config::State::load().resident() {
+    if parsed.autostart
+        && parsed.page.is_none()
+        && !setup_needed
+        && !breadhelp_core::config::State::load().resident()
+    {
         return;
     }
     let window = AppWindow::new().expect("breadhelp: failed to start the help window");
-    look::follow(&window);
+    let _look = look::follow(&window);
     ui::init(&window, &initial_page);
     window::presence_started();
     if let Some(req) = screenshot_req {
         screenshot::run(window, req);
         return;
     }
-    let weak = window.as_weak();
-    window.on_closed(move || {
-        if !window::resident() { window::presence_ended(); }
-        let _ = weak.upgrade();
-    });
-    window.run().expect("breadhelp: failed to run the help window");
+    window
+        .run()
+        .expect("breadhelp: failed to run the help window");
     window::presence_ended();
 }
 
 fn launch_page(args: &cli::Args, setup_needed: bool) -> Option<&str> {
     if args.autostart {
-        if setup_needed { Some("setup") } else { None }
+        if setup_needed {
+            Some("setup")
+        } else {
+            None
+        }
     } else {
         Some(args.page.as_deref().unwrap_or("keybinds"))
     }
@@ -76,7 +88,11 @@ fn launch_page(args: &cli::Args, setup_needed: bool) -> Option<&str> {
 mod tests {
     use super::*;
     fn args(page: Option<&str>, autostart: bool) -> cli::Args {
-        cli::Args { page: page.map(str::to_string), autostart, ..cli::Args::default() }
+        cli::Args {
+            page: page.map(str::to_string),
+            autostart,
+            ..cli::Args::default()
+        }
     }
     #[test]
     fn bare_launch_is_the_keybind_cheatsheet_even_before_setup_finishes() {

@@ -146,7 +146,11 @@ pub struct Inline {
 pub fn inline(text: &str) -> Vec<Inline> {
     fn push(out: &mut Vec<Inline>, text: &str, bold: bool, code: bool) {
         if !text.is_empty() {
-            out.push(Inline { text: text.to_string(), bold, code });
+            out.push(Inline {
+                text: text.to_string(),
+                bold,
+                code,
+            });
         }
     }
     let mut out: Vec<Inline> = Vec::new();
@@ -196,7 +200,8 @@ mod tests {
 
     #[test]
     fn wrapped_lines_join_into_one_block() {
-        let blocks = parse("One line\nand its wrap.\n\n- a bullet\n  that wraps\n- next\nSecond para");
+        let blocks =
+            parse("One line\nand its wrap.\n\n- a bullet\n  that wraps\n- next\nSecond para");
         assert_eq!(
             blocks,
             vec![
@@ -210,13 +215,18 @@ mod tests {
     #[test]
     fn a_tag_split_across_a_line_break_still_parses() {
         let blocks = parse("Press [Show Keybind]super +\nspace[/Show Keybind] now.");
-        assert!(matches!(&blocks[0], Block::Paragraph(s) if s.contains(&Span::Keybind("super + space".into()))));
+        assert!(
+            matches!(&blocks[0], Block::Paragraph(s) if s.contains(&Span::Keybind("super + space".into())))
+        );
     }
 
     #[test]
     fn inline_styles_bold_and_code() {
         let runs = inline("Run `bos-update` to get **everything** new.");
-        let shape: Vec<(&str, bool, bool)> = runs.iter().map(|r| (r.text.as_str(), r.bold, r.code)).collect();
+        let shape: Vec<(&str, bool, bool)> = runs
+            .iter()
+            .map(|r| (r.text.as_str(), r.bold, r.code))
+            .collect();
         assert_eq!(
             shape,
             vec![
@@ -231,10 +241,31 @@ mod tests {
 
     #[test]
     fn inline_leaves_unclosed_delimiters_literal() {
-        assert_eq!(inline("a ** b"), vec![Inline { text: "a ** b".into(), bold: false, code: false }]);
-        assert_eq!(inline("a ` b"), vec![Inline { text: "a ` b".into(), bold: false, code: false }]);
+        assert_eq!(
+            inline("a ** b"),
+            vec![Inline {
+                text: "a ** b".into(),
+                bold: false,
+                code: false
+            }]
+        );
+        assert_eq!(
+            inline("a ` b"),
+            vec![Inline {
+                text: "a ` b".into(),
+                bold: false,
+                code: false
+            }]
+        );
         let runs = inline("`a**b`");
-        assert_eq!(runs, vec![Inline { text: "a**b".into(), bold: false, code: true }]);
+        assert_eq!(
+            runs,
+            vec![Inline {
+                text: "a**b".into(),
+                bold: false,
+                code: true
+            }]
+        );
     }
 
     #[test]
@@ -253,7 +284,10 @@ mod tests {
         assert!(matches!(&spans[0], Span::Text(t) if t == "Click "));
         assert_eq!(
             spans[1],
-            Span::Run { command: "bos-update".into(), label: "Update everything".into() }
+            Span::Run {
+                command: "bos-update".into(),
+                label: "Update everything".into()
+            }
         );
         assert!(matches!(&spans[2], Span::Text(t) if t == " to update."));
     }
@@ -261,7 +295,13 @@ mod tests {
     #[test]
     fn parses_run_tag_without_label() {
         let spans = parse_spans("[Run]breadpad[/Run]");
-        assert_eq!(spans, vec![Span::Run { command: "breadpad".into(), label: "breadpad".into() }]);
+        assert_eq!(
+            spans,
+            vec![Span::Run {
+                command: "breadpad".into(),
+                label: "breadpad".into()
+            }]
+        );
     }
 
     #[test]
@@ -272,10 +312,17 @@ mod tests {
 
     #[test]
     fn counts_multiple_tags_in_one_line() {
-        let spans =
-            parse_spans("[Run]a[/Run] then [Show Keybind]super+/[/Show Keybind] then [Run]b|B[/Run]");
-        let run_count = spans.iter().filter(|s| matches!(s, Span::Run { .. })).count();
-        let kb_count = spans.iter().filter(|s| matches!(s, Span::Keybind(_))).count();
+        let spans = parse_spans(
+            "[Run]a[/Run] then [Show Keybind]super+/[/Show Keybind] then [Run]b|B[/Run]",
+        );
+        let run_count = spans
+            .iter()
+            .filter(|s| matches!(s, Span::Run { .. }))
+            .count();
+        let kb_count = spans
+            .iter()
+            .filter(|s| matches!(s, Span::Keybind(_)))
+            .count();
         assert_eq!(run_count, 2);
         assert_eq!(kb_count, 1);
     }
@@ -283,12 +330,19 @@ mod tests {
     #[test]
     fn unterminated_tag_falls_back_to_text() {
         let spans = parse_spans("oops [Run]no closing tag");
-        assert_eq!(spans, vec![Span::Text("oops ".into()), Span::Text("[Run]no closing tag".into())]);
+        assert_eq!(
+            spans,
+            vec![
+                Span::Text("oops ".into()),
+                Span::Text("[Run]no closing tag".into())
+            ]
+        );
     }
 
     #[test]
     fn parses_terminal_tag_into_argv_without_a_shell() {
-        let spans = parse_spans("Click [Terminal]breadbug --app clip|Report a problem[/Terminal] now.");
+        let spans =
+            parse_spans("Click [Terminal]breadbug --app clip|Report a problem[/Terminal] now.");
         assert_eq!(spans.len(), 3);
         assert_eq!(
             spans[1],
@@ -304,13 +358,22 @@ mod tests {
         let spans = parse_spans("[Terminal]breadbug[/Terminal]");
         assert_eq!(
             spans,
-            vec![Span::Terminal { argv: vec!["breadbug".into()], label: "breadbug".into() }]
+            vec![Span::Terminal {
+                argv: vec!["breadbug".into()],
+                label: "breadbug".into()
+            }]
         );
     }
 
     #[test]
     fn unterminated_terminal_tag_falls_back_to_text() {
         let spans = parse_spans("oops [Terminal]no closing tag");
-        assert_eq!(spans, vec![Span::Text("oops ".into()), Span::Text("[Terminal]no closing tag".into())]);
+        assert_eq!(
+            spans,
+            vec![
+                Span::Text("oops ".into()),
+                Span::Text("[Terminal]no closing tag".into())
+            ]
+        );
     }
 }
