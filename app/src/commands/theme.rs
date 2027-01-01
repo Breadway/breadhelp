@@ -8,9 +8,6 @@
 
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::Path;
-use tauri::{AppHandle, Emitter, Manager};
-
-#[tauri::command]
 pub fn get_theme_css() -> String {
     render(&bread_theme::load_palette())
 }

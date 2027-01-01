@@ -12,16 +12,14 @@ use breadhelp_core::fixes;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GuideSummary {
-    category: String,
-    category_title: String,
-    id: String,
-    title: String,
-    tags: Vec<String>,
-    has_simple: bool,
+pub struct GuideSummary{
+    pub category: String,
+    pub category_title: String,
+    pub id: String,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub has_simple: bool,
 }
-
-#[tauri::command]
 pub fn list_guides() -> Vec<GuideSummary> {
     let store = ContentStore::load();
     store
@@ -46,10 +44,10 @@ pub fn category_title(id: &str) -> String {
 }
 
 #[derive(Serialize)]
-pub struct Run {
-    text: String,
-    bold: bool,
-    code: bool,
+pub struct Run{
+    pub text: String,
+    pub bold: bool,
+    pub code: bool,
 }
 
 #[derive(Serialize)]
@@ -64,18 +62,18 @@ pub enum SpanView {
 }
 
 #[derive(Serialize)]
-pub struct BlockView {
-    kind: &'static str,
-    spans: Vec<SpanView>,
+pub struct BlockView{
+    pub kind: &'static str,
+    pub spans: Vec<SpanView>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GuideView {
-    title: String,
-    category_title: String,
-    simplified: bool,
-    blocks: Vec<BlockView>,
+pub struct GuideView{
+    pub title: String,
+    pub category_title: String,
+    pub simplified: bool,
+    pub blocks: Vec<BlockView>,
 }
 
 /// The body actually shown: `content.beginner.md` when asked for and present.
@@ -84,8 +82,6 @@ pub fn guide_body(category: &str, id: &str, simplified: bool) -> Option<String> 
     let guide = store.guide(category, id)?;
     Some(store.body(guide, simplified))
 }
-
-#[tauri::command]
 pub fn get_guide(category: String, id: String, simplified: bool) -> Option<GuideView> {
     let store = ContentStore::load();
     let guide = store.guide(&category, &id)?;
@@ -144,32 +140,32 @@ pub fn get_guide(category: String, id: String, simplified: bool) -> Option<Guide
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct KeyRow {
-    caps: Vec<String>,
-    label: String,
-    category: String,
+pub struct KeyRow{
+    pub caps: Vec<String>,
+    pub label: String,
+    pub category: String,
     /// The bind's identity for Try it / temporary rebind; only for a row
     /// that stands for exactly one bind.
-    combo_id: Option<String>,
+    pub combo_id: Option<String>,
     /// What an `exec` bind runs, shown in the row's details.
-    command: Option<String>,
-    can_try: bool,
-    can_rebind: bool,
+    pub command: Option<String>,
+    pub can_try: bool,
+    pub can_rebind: bool,
 }
 
 #[derive(Serialize)]
-pub struct Category {
-    id: String,
-    title: String,
+pub struct Category{
+    pub id: String,
+    pub title: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct KeybindsView {
-    rows: Vec<KeyRow>,
-    categories: Vec<Category>,
-    source: String,
-    bind_count: usize,
+pub struct KeybindsView{
+    pub rows: Vec<KeyRow>,
+    pub categories: Vec<Category>,
+    pub source: String,
+    pub bind_count: usize,
 }
 
 const CATEGORY_ORDER: &[(&str, &str)] = &[
@@ -193,8 +189,6 @@ fn keybind_category_title(id: &str) -> String {
 fn category_rank(id: &str) -> usize {
     CATEGORY_ORDER.iter().position(|(c, _)| *c == id).unwrap_or(CATEGORY_ORDER.len())
 }
-
-#[tauri::command]
 pub fn get_keybinds() -> KeybindsView {
     let binds = keybinds::load();
     keybinds_view(&binds)
@@ -233,15 +227,13 @@ pub fn keybinds_view(binds: &[Keybind]) -> KeybindsView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FixView {
-    id: &'static str,
-    label: &'static str,
-    description: &'static str,
-    tags: &'static str,
-    requires_confirm: bool,
+pub struct FixView{
+    pub id: &'static str,
+    pub label: &'static str,
+    pub description: &'static str,
+    pub tags: &'static str,
+    pub requires_confirm: bool,
 }
-
-#[tauri::command]
 pub fn list_fixes() -> Vec<FixView> {
     fixes::QUICK_FIXES
         .iter()
@@ -256,41 +248,37 @@ pub fn list_fixes() -> Vec<FixView> {
 }
 
 #[derive(Serialize)]
-pub struct CommandView {
-    name: &'static str,
-    description: &'static str,
+pub struct CommandView{
+    pub name: &'static str,
+    pub description: &'static str,
 }
-
-#[tauri::command]
 pub fn list_commands() -> Vec<CommandView> {
     fixes::COMMANDS.iter().map(|c| CommandView { name: c.name, description: c.description }).collect()
 }
 
 #[derive(Serialize)]
-pub struct OptionView {
-    label: String,
-    goto: String,
+pub struct OptionView{
+    pub label: String,
+    pub goto: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct NodeView {
-    id: String,
-    prompt: String,
-    options: Vec<OptionView>,
-    fix: Option<String>,
-    requires_confirm: bool,
+pub struct NodeView{
+    pub id: String,
+    pub prompt: String,
+    pub options: Vec<OptionView>,
+    pub fix: Option<String>,
+    pub requires_confirm: bool,
 }
 
 #[derive(Serialize)]
-pub struct TreeView {
-    id: String,
-    title: String,
-    summary: String,
-    nodes: Vec<NodeView>,
+pub struct TreeView{
+    pub id: String,
+    pub title: String,
+    pub summary: String,
+    pub nodes: Vec<NodeView>,
 }
-
-#[tauri::command]
 pub fn list_symptoms() -> Vec<TreeView> {
     troubleshoot::load_all()
         .into_iter()
@@ -315,15 +303,13 @@ pub fn list_symptoms() -> Vec<TreeView> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Prefs {
-    mode: &'static str,
-    has_settings: bool,
+pub struct Prefs{
+    pub mode: &'static str,
+    pub has_settings: bool,
     /// First-run setup not finished yet: the sidebar offers "Finish setup".
-    setup_needed: bool,
-    setup_steps_left: usize,
+    pub setup_needed: bool,
+    pub setup_steps_left: usize,
 }
-
-#[tauri::command]
 pub fn get_prefs() -> Prefs {
     let state = State::load();
     let step = (state.day_zero_step().max(0) as usize).min(breadhelp_core::setup::STEP_COUNT);

@@ -1,8 +1,6 @@
 pub mod actions;
 pub mod content;
-pub mod frontend;
 pub mod setup;
-pub mod theme;
 pub mod window;
 
 use std::time::{Duration, Instant};

@@ -1,7 +1,6 @@
 //! Forward browser-page errors into breadd's local bug store via Rust.
 
 /// Forward one frontend error into breadd's store through the Rust side.
-#[tauri::command]
 pub fn report_frontend_error(message: String, source: Option<String>) -> Result<(), String> {
     let message = message.trim();
     if message.is_empty() {

@@ -8,7 +8,6 @@ use breadhelp_core::content::markdown::{self, Block, Span};
 use breadhelp_core::content::troubleshoot;
 use breadhelp_core::services::{exec, hyprland};
 use breadhelp_core::{fixes, tourctl};
-use tauri::AppHandle;
 
 /// The safety gate every run command goes through. A fix authored with
 /// `requires_confirm` only runs when the caller says the user already
@@ -31,16 +30,14 @@ fn confirmed_command(label: &str, requires_confirm: bool, command: &str, confirm
 /// One-click fix from the Home / Fix a problem lists. Waits for the fix to
 /// finish and reports whether it succeeded. `confirmed` is the webview's
 /// answer to the prompt this fix requested (see `confirm_guard`).
-#[tauri::command]
-pub async fn run_fix(id: String, confirmed: bool) -> Result<bool, String> {
+pub fn run_fix(id: String, confirmed: bool) -> Result<bool, String> {
     let fix = fixes::quick_fix(&id).ok_or_else(|| format!("unknown fix {id:?}"))?;
     let command = confirmed_command(fix.label, fix.requires_confirm, fix.command, confirmed)?;
-    Ok(tauri::async_runtime::spawn_blocking(move || exec::run_status(&command)).await.unwrap_or(false))
+    Ok(exec::run_status(&command))
 }
 
 /// The fix at the end of a symptom tree, by tree file stem and node id.
-#[tauri::command]
-pub async fn run_symptom_fix(tree: String, node: String, confirmed: bool) -> Result<bool, String> {
+pub fn run_symptom_fix(tree: String, node: String, confirmed: bool) -> Result<bool, String> {
     let trees = troubleshoot::load_all();
     let fix = trees
         .get(&tree)
@@ -48,12 +45,11 @@ pub async fn run_symptom_fix(tree: String, node: String, confirmed: bool) -> Res
         .and_then(|n| n.fix.as_ref())
         .ok_or_else(|| format!("no fix at {tree}:{node}"))?;
     let command = confirmed_command(&fix.description, fix.requires_confirm, &fix.command, confirmed)?;
-    Ok(tauri::async_runtime::spawn_blocking(move || exec::run_status(&command)).await.unwrap_or(false))
+    Ok(exec::run_status(&command))
 }
 
 /// The `action`-th `[Run]`/`[Terminal]` button of a guide, counted the same
 /// way `content::get_guide` numbered them.
-#[tauri::command]
 pub fn run_guide_action(category: String, id: String, simplified: bool, action: usize) -> Result<(), String> {
     let body = super::content::guide_body(&category, &id, simplified).ok_or("unknown guide")?;
     let span = markdown::parse(&body)
@@ -81,7 +77,6 @@ pub fn run_guide_action(category: String, id: String, simplified: bool, action: 
 }
 
 /// Search's command gallery: only names from `fixes::COMMANDS` run.
-#[tauri::command]
 pub fn run_gallery_command(name: String) -> Result<(), String> {
     let entry = fixes::command(&name).ok_or_else(|| format!("unknown command {name:?}"))?;
     exec::run_argv(entry.name, &[]);
@@ -90,7 +85,6 @@ pub fn run_gallery_command(name: String) -> Result<(), String> {
 
 /// "Try it" on a keybind row: the bind's `demo_cmd`, never its real action
 /// (a bind's real action can be "log out").
-#[tauri::command]
 pub fn try_keybind(combo_id: String) -> Result<(), String> {
     let binds = keybinds::load();
     let bind = binds.iter().find(|b| b.combo_id == combo_id).ok_or("unknown keybind")?;
@@ -101,7 +95,6 @@ pub fn try_keybind(combo_id: String) -> Result<(), String> {
 
 /// Temporary rebind of an `exec` bind to `new_combo` (typed or captured on
 /// the page). Resets on the next Hyprland reload or login.
-#[tauri::command]
 pub fn rebind_keybind(combo_id: String, new_combo: String) -> Result<(), String> {
     let binds = keybinds::load();
     let bind = binds.iter().find(|b| b.combo_id == combo_id).ok_or("unknown keybind")?;
@@ -114,8 +107,6 @@ pub fn rebind_keybind(combo_id: String, new_combo: String) -> Result<(), String>
     let mods_key = keybinds::to_hypr_mods_key(&new_combo);
     hyprland::rebind_temp(&format!("{mods_key},{raw}"))
 }
-
-#[tauri::command]
 pub fn set_mode(mode: String) {
     let mode = match mode.as_str() {
         "beginner" => Mode::Beginner,
@@ -128,8 +119,6 @@ pub fn set_mode(mode: String) {
 
 /// BOS Settings pages this window links to.
 const SETTINGS_PAGES: &[&str] = &["keybinds", "network", "updates", "sound", "displays", "snapshots"];
-
-#[tauri::command]
 pub fn open_settings(page: String) -> Result<(), String> {
     if !SETTINGS_PAGES.contains(&page.as_str()) {
         return Err(format!("unknown settings page {page:?}"));
@@ -139,7 +128,6 @@ pub fn open_settings(page: String) -> Result<(), String> {
 }
 
 /// breadbug is terminal-only (it needs a TTY), same as the guide's button.
-#[tauri::command]
 pub fn report_problem() {
     exec::run_terminal(&["breadbug".to_string()]);
 }
@@ -147,12 +135,10 @@ pub fn report_problem() {
 /// "Take the tour": restart the tour from the first step, and get this
 /// window out of the way only once the tour process is actually up. If it
 /// is not, the window stays with a reason rather than vanishing silently.
-#[tauri::command]
-pub async fn start_tour(app: AppHandle) -> super::TourOutcome {
+pub fn start_tour() -> super::TourOutcome {
     tourctl::spawn_tour(&["--onboard"]);
-    let started = tauri::async_runtime::spawn_blocking(super::wait_for_tour).await.unwrap_or(false);
+    let started = super::wait_for_tour();
     if started {
-        super::window::dismiss(&app);
         super::TourOutcome { ok: true, message: "Starting the tour...".into(), tour_started: true }
     } else {
         super::TourOutcome {
