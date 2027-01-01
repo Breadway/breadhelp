@@ -18,7 +18,6 @@ struct UiState {
     simplified: bool,
     guide: Option<(String, String)>,
     armed_fix: Option<String>,
-    prev_page: String,
 }
 
 fn guides_rows() -> Vec<GuideRow> {
@@ -47,8 +46,17 @@ fn open_guide_ui(w: &AppWindow, state: &Rc<RefCell<UiState>>, target: &str) {
         w.set_status(s("Guide not found"));
         return;
     };
+    let blocks = guide_blocks(g.blocks);
+    w.set_guide_blocks(ModelRc::new(VecModel::from(blocks)));
+    w.set_guide_title(s(g.title));
+    w.set_guide_id(s(target));
+    w.set_page(s("guide"));
+    state.borrow_mut().guide = Some((cat.into(), id.into()));
+}
+
+fn guide_blocks(source: Vec<content::BlockView>) -> Vec<GuideBlock> {
     let mut blocks = Vec::new();
-    for b in g.blocks {
+    for b in source {
         let kind = b.kind.to_string();
         if b.spans.is_empty() {
             blocks.push(GuideBlock {
@@ -83,18 +91,12 @@ fn open_guide_ui(w: &AppWindow, state: &Rc<RefCell<UiState>>, target: &str) {
             }
         }
     }
-    w.set_guide_blocks(ModelRc::new(VecModel::from(blocks)));
-    w.set_guide_title(s(g.title));
-    w.set_guide_id(s(target));
-    w.set_page(s("guide"));
-    state.borrow_mut().guide = Some((cat.into(), id.into()));
+    blocks
 }
 
 fn search_rows(q: &str) -> Vec<SearchRow> {
     let q = q.trim().to_lowercase();
-    if q.is_empty() {
-        return Vec::new();
-    }
+
     let mut out = Vec::new();
     for g in content::list_guides() {
         if g.title.to_lowercase().contains(&q)
@@ -131,7 +133,31 @@ fn search_rows(q: &str) -> Vec<SearchRow> {
             });
         }
     }
-    out
+    for tree in content::list_symptoms() {
+        if tree.title.to_lowercase().contains(&q) || tree.summary.to_lowercase().contains(&q) {
+            out.push(SearchRow {
+                kind: s("symptom"),
+                title: s(tree.title),
+                subtitle: s(tree.summary),
+                target: s(tree.id),
+            });
+        }
+    }
+    for cmd in breadhelp_core::fixes::COMMANDS {
+        if cmd.name.to_lowercase().contains(&q) || cmd.description.to_lowercase().contains(&q) {
+            out.push(SearchRow {
+                kind: s("command"),
+                title: s(cmd.name),
+                subtitle: s(cmd.description),
+                target: s(cmd.name),
+            });
+        }
+    }
+    let mut grouped = Vec::new();
+    for kind in ["fix", "symptom", "guide", "keybind", "command"] {
+        grouped.extend(out.iter().filter(|r| r.kind == kind).take(6).cloned());
+    }
+    grouped
 }
 
 fn refresh_setup(w: &AppWindow) {
@@ -146,13 +172,21 @@ fn refresh_setup(w: &AppWindow) {
     w.set_setup_timezone(s(st.timezone));
     w.set_has_breadcrumbs(st.has_breadcrumbs);
     w.set_snapper(st.snapper);
+    if let Some(guide) = content::get_guide(
+        "getting-started".into(),
+        "01-what-is-bos".into(),
+        matches!(w.get_mode().as_str(), "dad" | "beginner"),
+    ) {
+        let blocks = guide_blocks(guide.blocks);
+        w.set_welcome(ModelRc::new(VecModel::from(blocks)));
+    }
     let names = [
         "Welcome",
-        "Timezone",
+        "Time zone",
         "Network",
         "Updates",
-        "Snapshots",
-        "Finish",
+        "Snapshot",
+        "All set",
     ];
     let items: Vec<SetupItem> = names
         .iter()
@@ -173,6 +207,11 @@ fn refresh_all(w: &AppWindow) {
 }
 
 fn open_page(w: &AppWindow, state: &Rc<RefCell<UiState>>, page: &str) {
+    w.set_search_visible(page == "search");
+    if page == "search" {
+        w.set_results(ModelRc::new(VecModel::from(search_rows(""))));
+    }
+    let page = if page == "search" { "home" } else { page };
     w.set_page(s(page));
     w.set_status(s(""));
     if page == "home" || page == "setup" {
@@ -181,7 +220,16 @@ fn open_page(w: &AppWindow, state: &Rc<RefCell<UiState>>, page: &str) {
     let prefs = content::get_prefs();
     w.set_setup_needed(prefs.setup_needed);
     w.set_mode(s(prefs.mode));
-    let _ = state;
+    state.borrow_mut().simplified = matches!(w.get_mode().as_str(), "dad" | "beginner");
+    if page == "guides" {
+        if w.get_guide_id().is_empty() {
+            if let Some(g) = guides_rows().first() {
+                open_guide_ui(w, state, &g.id);
+            }
+        } else {
+            open_guide_ui(w, state, &w.get_guide_id());
+        }
+    }
 }
 
 pub fn init(w: &AppWindow, initial: &str) {
@@ -254,6 +302,7 @@ pub fn init(w: &AppWindow, initial: &str) {
         p => p,
     };
     open_page(w, &state, page);
+    bind_controls(w, state.clone());
     if initial.starts_with("guide:") {
         open_guide_ui(w, &state, initial.trim_start_matches("guide:"));
     }
@@ -338,6 +387,42 @@ pub fn init(w: &AppWindow, initial: &str) {
     });
     let weak = w.as_weak();
     let st = state.clone();
+    w.on_symptom_pick({
+        let weak = w.as_weak();
+        move |tree, node| {
+            let Some(w) = weak.upgrade() else { return };
+            w.set_status(s(""));
+            w.set_tree_id(tree.clone());
+            w.set_node_id(node.clone());
+            w.set_node_options(ModelRc::default());
+            w.set_node_fix(s(""));
+            if tree == "other" {
+                w.set_prompt(s("Report a problem with breadbug"));
+                return;
+            }
+            let Some(t) = content::list_symptoms()
+                .into_iter()
+                .find(|t| t.id == tree.as_str())
+            else {
+                return;
+            };
+            let Some(n) = t.nodes.into_iter().find(|n| n.id == node.as_str()) else {
+                return;
+            };
+            w.set_prompt(s(n.prompt));
+            w.set_node_fix(s(n.fix.unwrap_or_default()));
+            w.set_node_options(ModelRc::new(VecModel::from(
+                n.options
+                    .into_iter()
+                    .map(|o| SymptomRow {
+                        id: s(o.goto),
+                        title: s(o.label),
+                        summary: s(""),
+                    })
+                    .collect::<Vec<_>>(),
+            )));
+        }
+    });
     w.on_symptom_run(move |target| {
         if let Some(w) = weak.upgrade() {
             let target = target.to_string();
@@ -362,22 +447,26 @@ pub fn init(w: &AppWindow, initial: &str) {
         if let Some(w) = weak.upgrade() {
             let rows = search_rows(&q);
             w.set_results(ModelRc::new(VecModel::from(rows)));
-            w.set_page(s("search"));
+            w.set_search_visible(true);
         }
     });
     let weak = w.as_weak();
     let st = state.clone();
     w.on_search_open(move |kind, target| {
         if let Some(w) = weak.upgrade() {
+            w.set_search_visible(false);
             match kind.as_str() {
                 "guide" => open_guide_ui(&w, &st, target.as_str()),
                 "fix" => {
-                    let _ = actions::run_fix(target.to_string(), true);
-                    w.set_status(s("Fix ran"));
+                    w.invoke_fix_run(target, true);
                 }
                 "keybind" => {
                     let _ = actions::try_keybind(target.to_string());
                     w.set_status(s("Try it"));
+                }
+                "symptom" => {
+                    open_page(&w, &st, "fix");
+                    w.invoke_symptom_pick(target, s("start"));
                 }
                 "command" => {
                     let r = actions::run_gallery_command(target.to_string());
@@ -415,8 +504,11 @@ pub fn init(w: &AppWindow, initial: &str) {
     w.on_set_mode(move |mode| {
         if let Some(w) = weak.upgrade() {
             actions::set_mode(mode.to_string());
+            st.borrow_mut().simplified = matches!(mode.as_str(), "dad" | "beginner");
             w.set_mode(mode);
-            open_page(&w, &st, "keybinds");
+            if w.get_page() == "guide" {
+                open_guide_ui(&w, &st, &w.get_guide_id());
+            }
         }
     });
     let weak = w.as_weak();
@@ -516,9 +608,16 @@ fn refresh_keys(w: &AppWindow) {
         })
         .map(|r| KeyRow {
             id: s(r.combo_id.unwrap_or_default()),
-            caps: s(r.caps.join(" + ")),
+            caps: ModelRc::new(VecModel::from(
+                r.caps.into_iter().map(s).collect::<Vec<_>>(),
+            )),
             label: s(r.label),
-            category: s(r.category),
+            category: s(kb
+                .categories
+                .iter()
+                .find(|c| c.id == r.category)
+                .map(|c| c.title.clone())
+                .unwrap_or(r.category)),
             tryable: r.can_try,
         })
         .collect();
@@ -535,42 +634,45 @@ fn refresh_fixes(w: &AppWindow) {
             confirm: f.requires_confirm,
         })
         .collect();
+    let extra: Vec<_> = fixes
+        .iter()
+        .filter(|f| !matches!(f.id.as_str(), "sound" | "wifi"))
+        .cloned()
+        .collect();
+    w.set_extra_fixes(ModelRc::new(VecModel::from(extra)));
     w.set_fixes(ModelRc::new(VecModel::from(fixes)));
 }
 
 fn refresh_symptoms(w: &AppWindow) {
-    let rows: Vec<SymptomRow> = content::list_symptoms()
+    let mut rows: Vec<SymptomRow> = content::list_symptoms()
         .into_iter()
         .map(|t| SymptomRow {
-            id: s(format!("{}|start|false", t.id)),
+            id: s(t.id),
             title: s(t.title),
             summary: s(t.summary),
         })
         .collect();
+    rows.push(SymptomRow {
+        id: s("other"),
+        title: s("Something else"),
+        summary: s("Report it with breadbug"),
+    });
     w.set_symptoms(ModelRc::new(VecModel::from(rows)));
 }
 
-pub fn show_page(w: &AppWindow, page: &str) {
-    let state = Rc::new(RefCell::new(UiState::default()));
-    open_page(w, &state, page);
+fn bind_controls(w: &AppWindow, state: Rc<RefCell<UiState>>) {
     let weak = w.as_weak();
-    let st = state.clone();
     w.on_open_search(move || {
         if let Some(w) = weak.upgrade() {
-            let mut stt = st.borrow_mut();
-            stt.prev_page = w.get_page().to_string();
-            drop(stt);
-            w.set_page(s("search"));
+            w.set_search_visible(true);
             w.set_query(s(""));
-            w.set_results(ModelRc::new(VecModel::from(Vec::new())));
+            w.invoke_search_changed(s(""));
         }
     });
     let weak = w.as_weak();
-    let st = state.clone();
     w.on_close_search(move || {
         if let Some(w) = weak.upgrade() {
-            let p = st.borrow().prev_page.clone();
-            open_page(&w, &st, if p.is_empty() { "home" } else { &p });
+            w.set_search_visible(false);
         }
     });
     let weak = w.as_weak();
@@ -584,17 +686,27 @@ pub fn show_page(w: &AppWindow, page: &str) {
                     }
                 }
                 "report" => {
-                    actions::report_problem();
-                    w.set_status(s("Bug report opened"));
+                    if let Some(g) = content::list_guides().into_iter().find(|g| {
+                        g.category == "apps" && g.tags.iter().any(|tag| tag == "breadbug")
+                    }) {
+                        w.invoke_open_guide(s(format!("{}/{}", g.category, g.id)));
+                    } else {
+                        w.invoke_report_problem();
+                    }
                 }
-                other => open_page(&w, &Rc::new(RefCell::new(UiState::default())), other),
+                other => w.invoke_open_page(s(other)),
             }
         }
     });
     let weak = w.as_weak();
     w.on_open_settings(move || {
-        let _ = actions::open_settings("displays".into());
         if let Some(w) = weak.upgrade() {
+            let section = if w.get_page() == "keybinds" {
+                "keybinds"
+            } else {
+                "displays"
+            };
+            let _ = actions::open_settings(section.into());
             w.set_status(s("Opened Settings"));
         }
     });

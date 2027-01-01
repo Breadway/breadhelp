@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Field, Glyph, IconButton, Keycap, ListLine, Switch, Theme, Words, WrapNote } from "@bread-ui/bread-ui.slint";
+import { Button, Card, Field, Glyph, IconButton, Keycap, ListLine, Theme, Words, WrapNote } from "@bread-ui/bread-ui.slint";
 import { ScrollView } from "std-widgets.slint";
 export { Theme } from "@bread-ui/theme.slint";
 
@@ -6,12 +6,94 @@ export struct NavItem { id: string, label: string, icon: string, hint: string }
 export struct HomeTile { id: string, title: string, subtitle: string, icon: string }
 export struct GuideRow { id: string, title: string, category: string }
 export struct GuideBlock { kind: string, text: string, action_id: string, action_label: string }
-export struct KeyRow { id: string, caps: string, label: string, category: string, tryable: bool }
+export struct KeyRow { id: string, caps: [string], label: string, category: string, tryable: bool }
 export struct KeyCategory { id: string, title: string }
 export struct FixRow { id: string, title: string, description: string, confirm: bool }
 export struct SearchRow { kind: string, title: string, subtitle: string, target: string }
 export struct SymptomRow { id: string, title: string, summary: string }
 export struct SetupItem { title: string, detail: string }
+
+component Panel inherits Rectangle {
+    background: Theme.raise;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.fg.with-alpha(8%);
+}
+
+component Rule inherits Rectangle {
+    height: 1px;
+    background: Theme.fg.with-alpha(8%);
+}
+
+component FixGroup inherits Panel {
+    in property <[FixRow]> fixes;
+    in property <length> body-size;
+    in property <string> heading;
+    callback run(string, bool);
+    VerticalLayout {
+        padding-left: 18px; padding-right: 18px; padding-top: 14px; padding-bottom: 4px;
+        Words { color: Theme.mute; font-size: 11px; font-weight: 500; letter-spacing: 1.1px; text: root.heading; }
+        Rectangle { height: 4px; }
+        for f[index] in root.fixes : VerticalLayout {
+            if index > 0 : Rule {}
+            HorizontalLayout {
+                padding-top: 11px; padding-bottom: 11px; spacing: 12px;
+                VerticalLayout {
+                    spacing: 2px; horizontal-stretch: 1;
+                    Words { text: f.title; font-size: root.body-size; }
+                    WrapNote { text: f.description; font-size: 12px; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { text: "Run"; small: true; clicked => { root.run(f.id, f.confirm); } }
+                }
+            }
+        }
+    }
+}
+
+component SearchButton inherits Panel {
+    in property <bool> compact;
+    callback clicked();
+    height: compact ? 40px : 48px;
+    border-radius: compact ? Theme.radius-control : Theme.radius-card;
+    background: compact || touch.has-hover ? Theme.raise2 : Theme.raise;
+    HorizontalLayout {
+        padding-left: root.compact ? 12px : 15px; padding-right: self.padding-left; spacing: 10px;
+        VerticalLayout { alignment: center; Glyph { name: "search"; size: root.compact ? 17px : 18px; tint: Theme.mute; } }
+        Words { text: root.compact ? "Search help" : "Search guides, keybinds, commands and fixes"; color: Theme.mute; horizontal-stretch: 1; font-size: root.compact ? 13px : Theme.text-body; }
+        VerticalLayout { alignment: center; Keycap { key: "Ctrl K"; } }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component NavRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> selected;
+    in property <bool> badge;
+    callback clicked();
+    height: 36px; border-radius: Theme.radius-chip;
+    background: selected ? Theme.accent.with-alpha(18%) : hover.has-hover ? Theme.raise2 : transparent;
+    HorizontalLayout {
+        padding-left: 10px; padding-right: 10px; spacing: 11px;
+        VerticalLayout { alignment: center; Glyph { name: root.icon; size: 17px; tint: root.selected ? Theme.accent : Theme.mute; } }
+        Words { text: root.label; font-size: 13px; color: root.selected ? Theme.accent : Theme.fg; horizontal-stretch: 1; }
+        if root.hint != "" : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 19px; border-radius: Theme.radius-chip;
+                background: root.badge ? Theme.accent.with-alpha(18%) : transparent;
+                HorizontalLayout {
+                    padding-left: root.badge ? 7px : 0px; padding-right: self.padding-left;
+                    Words { text: root.hint; font-size: 11px; color: root.badge ? Theme.accent : Theme.mute; }
+                }
+            }
+        }
+    }
+    hover := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
 
 export component AppWindow inherits Window {
     in-out property <string> page: "home";
@@ -38,7 +120,7 @@ export component AppWindow inherits Window {
     in property <[SetupItem]> setup_items;
     in-out property <string> setup_timezone: "";
     in-out property <string> query: "";
-    in property <string> status: "";
+    in-out property <string> status: "";
     in-out property <string> suggestion: "";
     in-out property <bool> simplified: false;
     in-out property <bool> resident: false;
@@ -65,6 +147,13 @@ export component AppWindow inherits Window {
     callback kb_category_changed(string);
     callback guide_action(string);
     callback fix_run(string, bool);
+    in-out property <string> tree_id;
+    in property <string> node_id;
+    in property <string> prompt;
+    in property <string> node_fix;
+    in property <[SymptomRow]> node_options;
+    callback symptom_pick(string,string);
+    in-out property <bool> search_visible;
     callback symptom_run(string);
     callback search_changed(string);
     callback search_open(string, string);
@@ -90,87 +179,100 @@ export component AppWindow inherits Window {
     public pure function mode_label(m: string) -> string {
         return m == "beginner" ? "Beginner" : m == "dad" ? "Larger text" : m == "compact" ? "Compact" : "Normal";
     }
-    public pure function selected(id: string) -> bool { return root.page == id; }
 
-    width: 1040px; height: 760px;
-    Rectangle {
-        width: parent.width; height: parent.height; background: Theme.bg;
+
+    in property <[FixRow]> extra_fixes;
+    in property <[GuideBlock]> welcome;
+
+    private property <int> active-result: 0;
+    forward-focus: shortcuts;
+    preferred-width: 1040px; preferred-height: 760px;
+    private property <length> body-size: mode == "dad" ? 17px : mode == "beginner" ? 15px : mode == "compact" ? 12.5px : Theme.text-body;
+    shortcuts := FocusScope {
+        capture-key-pressed(e) => {
+            if e.modifiers.control && (e.text == "k" || e.text == "K") && root.page != "setup" {
+                root.open_search(); return accept;
+            }
+            if e.text == Key.Escape && root.search_visible { root.close_search(); return accept; }
+            return reject;
+        }
+        Rectangle { background: Theme.bg; }
         HorizontalLayout {
-            Rectangle {
-                visible: root.page != "setup"; width: root.page == "setup" ? 0px : 236px; background: Theme.raise;
-                border-width: 1px; border-color: Theme.fg.with-alpha(8%);
+            if root.page != "setup" : Rectangle {
+                width: 236px; background: Theme.raise;
+                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.fg.with-alpha(8%); }
                 VerticalLayout {
-                    padding-top: 14px; padding-bottom: 12px; padding-left: 12px; padding-right: 12px; spacing: 2px;
-                    // Search button
-                    Rectangle {
-                        height: 36px;
-                        border-radius: Theme.radius-control; background: Theme.raise2;
-                        border-width: 1px; border-color: Theme.fg.with-alpha(8%);
-                        HorizontalLayout {
-                            padding-left: 10px; padding-right: 10px; spacing: 8px; alignment: center;
-                            Glyph { name: "search"; size: 17px; tint: Theme.mute; }
-                            Words { text: "Search help"; color: Theme.mute; horizontal-stretch: 1; font-size: Theme.text-body; }
-                            Keycap { key: "Ctrl K"; }
-                        }
-                        TouchArea { mouse-cursor: pointer; clicked => { root.open_search(); } }
+                    padding-top: 14px;
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 13px;
+                        SearchButton { compact: true; clicked => { root.open_search(); } }
                     }
-                    // Pages
-                    for item[index] in root.nav : Rectangle {
-                        height: 36px;
-                        border-radius: Theme.radius-chip;
-                        background: root.page == item.id ? Theme.accent.with-alpha(18%) : nav-touch.has-hover ? Theme.raise2 : transparent;
-                        HorizontalLayout {
-                            padding-left: 10px; padding-right: 10px; spacing: 10px; alignment: center;
-                            Glyph { name: item.icon; size: 17px; tint: root.page == item.id ? Theme.accent : Theme.mute; }
-                            Words { text: item.label; color: root.page == item.id ? Theme.accent : Theme.fg; font-size: Theme.text-body; horizontal-stretch: 1; }
-                            if item.hint != "" : WrapNote { text: item.hint; font-size: Theme.text-note; }
+                    VerticalLayout {
+                        padding: 10px; padding-right: 11px;
+                        for item in root.nav : NavRow {
+                            label: item.label; icon: item.icon; hint: item.hint;
+                            selected: root.page == item.id || (root.page == "guide" && item.id == "guides");
+                            clicked => { root.open_page(item.id); }
                         }
-                        nav-touch := TouchArea { mouse-cursor: pointer; clicked => { root.open_page(item.id); } }
-                    }
-                    WrapNote { text: "GETTING STARTED"; font-size: Theme.text-badge; color: Theme.mute; }
-                    Rectangle {
-                        height: 36px; border-radius: Theme.radius-chip;
-                        background: tour-touch.has-hover ? Theme.raise2 : transparent;
                         HorizontalLayout {
-                            padding-left: 10px; padding-right: 10px; spacing: 10px; alignment: center;
-                            Glyph { name: "play"; size: 17px; tint: Theme.mute; }
-                            Words { text: "Take the tour"; color: Theme.fg; font-size: Theme.text-body; }
+                            padding-left: 10px; padding-top: 14px; padding-bottom: 6px;
+                            Words { text: "GETTING STARTED"; color: Theme.mute; font-size: 10px; letter-spacing: 1.2px; }
                         }
-                        tour-touch := TouchArea { mouse-cursor: pointer; clicked => { root.start_tour(); } }
-                    }
-                    if root.setup_needed : Rectangle {
-                        height: 36px; border-radius: Theme.radius-chip;
-                        background: root.page == "setup" ? Theme.accent.with-alpha(18%) : setup-touch.has-hover ? Theme.raise2 : transparent;
-                        HorizontalLayout {
-                            padding-left: 10px; padding-right: 10px; spacing: 10px; alignment: center;
-                            Glyph { name: "shield"; size: 17px; tint: Theme.accent; }
-                            Words { text: "Finish setup"; color: Theme.fg; font-size: Theme.text-body; horizontal-stretch: 1; }
-                            Badge { text: root.setup_steps_left; }
+                        NavRow { label: "Take the tour"; icon: "play"; clicked => { root.start_tour(); } }
+                        if root.tour_status != "" : WrapNote { text: root.tour_status; }
+                        if root.setup_needed : NavRow {
+                            label: "Finish setup"; icon: "shield"; badge: true; hint: root.setup_steps_left;
+                            clicked => { root.open_page("setup"); }
                         }
-                        setup-touch := TouchArea { mouse-cursor: pointer; clicked => { root.open_page("setup"); } }
                     }
-                    if root.tour_status != "" : WrapNote { text: root.tour_status; font-size: Theme.text-note; color: Theme.mute; }
                     Rectangle { vertical-stretch: 1; }
-                    Rectangle { height: 1px; background: Theme.fg.with-alpha(8%);
-                    }
-                    HorizontalLayout {
-                        padding-left: 14px; padding-right: 14px; spacing: 8px; alignment: start;
-                        Switch {
-                            on: root.resident;
-                            enabled: true;
-                            toggled(v) => { root.resident = v; root.set_resident(v); }
+                    Rule {}
+                    Rectangle {
+                        HorizontalLayout {
+                            padding-top: 10px; padding-bottom: 10px; padding-left: 14px; padding-right: 15px; spacing: 10px;
+                            VerticalLayout {
+                                alignment: start; padding-top: 2px;
+                                Rectangle {
+                                    width: 15px; height: 15px; border-radius: Theme.radius-bar;
+                                    background: root.resident ? Theme.accent : Theme.raise2;
+                                    border-width: 1px; border-color: Theme.mute;
+                                    if root.resident : Glyph { name: "check"; tint: Theme.bg; size: 13px; }
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 2px; horizontal-stretch: 1;
+                                WrapNote { text: "Keep ready in the background"; font-size: 12.5px; color: Theme.fg; }
+                                WrapNote { text: "Faster to open, uses about 200 MB"; font-size: 11px; }
+                            }
                         }
-                        VerticalLayout {
-                            spacing: 1px; horizontal-stretch: 1;
-                            Words { text: "Keep ready in the background"; font-size: Theme.text-note; color: Theme.fg; }
-                            WrapNote { text: "Faster to open, uses about 200 MB"; font-size: Theme.text-badge; color: Theme.mute; }
-                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.set_resident(!root.resident); } }
                     }
+                    Rule {}
                     HorizontalLayout {
-                        padding-left: 14px; padding-right: 14px; padding-top: 8px; spacing: 8px; alignment: center;
-                        Glyph { name: "monitor"; size: 17px; tint: Theme.mute; }
-                        Words { text: "Display"; font-size: Theme.text-note; color: Theme.mute; horizontal-stretch: 1; }
-                        Button { text: root.mode_label(root.mode); small: true; clicked => { root.cycle_mode(); } }
+                        padding-left: 14px; padding-right: 15px; padding-top: 12px; padding-bottom: 12px; spacing: 10px;
+                        VerticalLayout { alignment: center; Glyph { name: "text"; size: 16px; tint: Theme.mute; } }
+                        Words { text: "Display"; font-size: 12.5px; color: Theme.mute; horizontal-stretch: 1; }
+                        Panel {
+                            width: 109px; height: 31px; border-radius: Theme.radius-tile; background: Theme.raise2;
+                            HorizontalLayout {
+                                padding-left: 9px; padding-right: 6px;
+                                Words { text: root.mode_label(root.mode); font-size: 12.5px; horizontal-stretch: 1; }
+                                VerticalLayout { alignment: center; Glyph { name: "chevron-down"; size: 14px; } }
+                            }
+                            TouchArea { mouse-cursor: pointer; clicked => { modes.show(); } }
+                            modes := PopupWindow {
+                                y: -136px; width: 120px; height: 134px;
+                                Panel {
+                                    VerticalLayout {
+                                        padding: 3px;
+                                        for m in ["normal", "beginner", "dad", "compact"] : Button {
+                                            text: root.mode_label(m); small: true; primary: root.mode == m;
+                                            clicked => { root.set_mode(m); modes.close(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -182,7 +284,7 @@ export component AppWindow inherits Window {
                         background: Theme.accent.with-alpha(14%);
                         border-width: 1px; border-color: Theme.accent.with-alpha(45%);
                         HorizontalLayout {
-                            padding-left: 14px; padding-right: 14px; padding-top: 8px; padding-bottom: 8px; spacing: 10px; alignment: center;
+                            padding-left: 14px; padding-right: 14px; padding-top: 8px; padding-bottom: 8px; spacing: 10px;
                             Glyph { name: "monitor"; size: 18px; tint: Theme.accent; }
                             WrapNote { text: root.suggestion; horizontal-stretch: 1; color: Theme.fg; }
                             if root.has_settings : Button { text: "Set up"; small: true; primary: true; clicked => { root.open_settings(); } }
@@ -191,75 +293,66 @@ export component AppWindow inherits Window {
                     }
                     if root.page == "home" : ScrollView {
                         VerticalLayout {
-                            padding-left: max(24px, (parent.width - 720px) / 2); padding-right: max(24px, (parent.width - 720px) / 2); padding-top: 30px; padding-bottom: 30px; spacing: 12px;
-                            Text { text: "How can we help?"; color: Theme.fg; font-family: Theme.font; font-size: 28px; font-weight: 700; }
-                            WrapNote { text: "Guides, keybinds and fixes for BOS. Everything here works offline."; color: Theme.mute; font-size: Theme.text-body; }
-                            Rectangle {
-                                height: 46px; border-radius: Theme.radius-card;
-                                background: search-touch.has-hover ? Theme.raise2 : Theme.raise;
-                                border-width: 1px; border-color: Theme.fg.with-alpha(8%);
-                                HorizontalLayout {
-                                    padding-left: 14px; padding-right: 14px; spacing: 10px; alignment: center;
-                                    Glyph { name: "search"; size: 18px; tint: Theme.mute; }
-                                    Words { text: "Search guides, keybinds and fixes"; color: Theme.mute; font-size: Theme.text-input; horizontal-stretch: 1; }
-                                    Keycap { key: "Ctrl K"; }
-                                }
-                                search-touch := TouchArea { mouse-cursor: pointer; clicked => { root.open_search(); } }
+                            alignment: start; spacing: 16px;
+                            padding-left: max(32px, (parent.width - 716px) / 2); padding-right: self.padding-left;
+                            padding-top: 28px; padding-bottom: 56px;
+                            VerticalLayout {
+                                spacing: 6px;
+                                Words { text: "How can we help?"; font-size: 26px; font-weight: 500; letter-spacing: -0.26px; }
+                                WrapNote { text: "Guides, keybinds and fixes for BOS. Everything here works offline."; font-size: root.body-size * 0.97; }
                             }
-                            if root.home_tiles.length > 0 : Rectangle {
-                                height: self.preferred-height;
-                                GridLayout {
-                                     spacing: 10px;
-                                    for t[index] in root.home_tiles : Rectangle {
-                                        row: (index - Math.mod(index, 2)) / 2; col: Math.mod(index, 2);
-                                        horizontal-stretch: 1; min-height: 84px; border-radius: Theme.radius-card;
-                                        background: tile-touch.has-hover ? Theme.raise2 : Theme.raise;
-                                        border-width: 1px; border-color: Theme.fg.with-alpha(8%);
-                                        HorizontalLayout {
-                                            padding: 14px; spacing: 12px; alignment: start;
-                                            Rectangle {
-                                                width: 36px; height: 36px; border-radius: Theme.radius-chip;
-                                                background: Theme.accent.with-alpha(16%);
-                                                Glyph { x: 9px; y: 9px; name: t.icon; size: 18px; tint: Theme.accent; }
-                                            }
-                                            VerticalLayout {
-                                                spacing: 3px; horizontal-stretch: 1;
-                                                Words { text: t.title; color: Theme.fg; font-size: Theme.text-body; }
-                                                WrapNote { text: t.subtitle; color: Theme.mute; font-size: Theme.text-note; }
-                                            }
-                                        }
-                                        tile-touch := TouchArea { mouse-cursor: pointer; clicked => { root.home_tile(t.id); } }
-                                    }
-                                }
-                            }
-                            if root.fixes.length > 0 : Words { text: "Quick fixes"; color: Theme.fg; font-size: Theme.text-heading; }
-                            for f[index] in root.fixes : Rectangle {
-                                min-height: 44px; border-radius: Theme.radius-tile;
-                                background: Theme.raise;
-                                HorizontalLayout {
-                                    padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px; spacing: 10px; alignment: center;
+                            SearchButton { clicked => { root.open_search(); } }
+                            tiles := Rectangle {
+                                property <int> columns: max(1, min(4, floor((self.width + 10px) / 160px)));
+                                property <length> cell: (self.width + 10px) / self.columns - 10px;
+                                property <length> row-height: root.body-size > 15px || cell < 166px ? 144px : 126px;
+                                height: ceil(root.home_tiles.length / self.columns) * (self.row-height + 10px) - 10px;
+                                for t[index] in root.home_tiles : Panel {
+                                    x: Math.mod(index, tiles.columns) * (tiles.cell + 10px);
+                                    y: floor(index / tiles.columns) * (tiles.row-height + 10px);
+                                    width: tiles.cell; height: tiles.row-height;
+                                    background: tile-touch.has-hover ? Theme.raise2 : Theme.raise;
+                                    border-color: tile-touch.has-hover ? Theme.accent.with-alpha(55%) : Theme.fg.with-alpha(8%);
                                     VerticalLayout {
-                                        spacing: 2px; horizontal-stretch: 1;
-                                        Words { text: f.title; color: Theme.fg; font-size: Theme.text-body; }
-                                        WrapNote { text: f.description; color: Theme.mute; font-size: Theme.text-note; }
+                                        alignment: start; padding: 17px; spacing: 6px;
+                                        HorizontalLayout { alignment: start; padding-bottom: 6px; Glyph { name: t.icon; size: 22px; tint: Theme.accent; } }
+                                        WrapNote { text: t.title; color: Theme.fg; font-size: root.body-size; }
+                                        WrapNote { text: t.subtitle; font-size: 12px; }
                                     }
-                                    Button { text: "Run"; small: true; clicked => { root.fix_run(f.id, f.confirm); } }
+                                    tile-touch := TouchArea { mouse-cursor: pointer; clicked => { root.home_tile(t.id); } }
                                 }
                             }
-                            Words { text: "Start here"; color: Theme.fg; font-size: Theme.text-heading; }
-                            for g[index] in root.start_here : ListLine {
-                                text: g.title; note: g.category;
-                                clicked => { root.open_guide(g.id); }
+                            if root.fixes.length > 0 : FixGroup {
+                                heading: "QUICK FIXES"; fixes: root.fixes; body-size: root.body-size;
+                                run(id, confirm) => { root.fix_run(id, confirm); }
+                            }
+                            if root.start_here.length > 0 : Panel {
+                                VerticalLayout {
+                                    padding-left: 18px; padding-right: 18px; padding-top: 14px; padding-bottom: 4px;
+                                    Words { color: Theme.mute; font-size: 11px; font-weight: 500; letter-spacing: 1.1px; text: "START HERE"; }
+                                    Rectangle { height: 4px; }
+                                    for g[index] in root.start_here : VerticalLayout {
+                                        if index > 0 : Rule {}
+                                        Rectangle {
+                                            height: 22px + root.body-size * 1.4;
+                                            HorizontalLayout {
+                                                Words { text: g.title; horizontal-stretch: 1; font-size: root.body-size; color: link.has-hover ? Theme.accent : Theme.fg; }
+                                                VerticalLayout { alignment: center; Glyph { name: "chevron-right"; size: 16px; tint: Theme.mute; } }
+                                            }
+                                            link := TouchArea { mouse-cursor: pointer; clicked => { root.open_guide(g.id); } }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                     if root.page == "keybinds" : ScrollView {
                         VerticalLayout {
-                            padding-left: max(24px, (parent.width - 720px) / 2); padding-right: max(24px, (parent.width - 720px) / 2); padding-top: 30px; padding-bottom: 30px; spacing: 10px;
-                            HorizontalLayout { spacing: 10px; alignment: center; Text { text: "Keybinds"; color: Theme.fg; font-family: Theme.font; font-size: 28px; font-weight: 700; horizontal-stretch: 1; } if root.has_settings : Button { text: "Edit in Settings"; small: true; clicked => { root.open_settings(); } } }
-                            WrapNote { text: "Every shortcut BOS adds, with the command behind it. Click a row to see more."; color: Theme.mute; font-size: Theme.text-body; }
+                            padding-left: max(32px, (parent.width - 716px) / 2); padding-right: max(32px, (parent.width - 716px) / 2); alignment: start; padding-top: 28px; padding-bottom: 56px; spacing: 10px;
+                            HorizontalLayout { spacing: 10px; Text { text: "Keybinds"; color: Theme.fg; font-family: Theme.font; font-size: 26px; font-weight: 500; horizontal-stretch: 1; } if root.has_settings : Button { text: "Edit in Settings"; small: true; clicked => { root.open_settings(); } } }
+                            WrapNote { text: "Read live from your Hyprland config, so this list always matches what is bound."; color: Theme.mute; font-size: Theme.text-body; }
                             Field {
-                                text <=> root.kb_filter; hint: "Filter keybinds";
+                                text <=> root.kb_filter; hint: "Filter by action or key, e.g. screenshot, Super, workspace";
                                 edited(text) => { root.kb_filter_changed(text); }
                             }
                             if root.kb_categories.length > 0 : HorizontalLayout {
@@ -269,18 +362,25 @@ export component AppWindow inherits Window {
                                     clicked => { root.kb_category = c.id; root.kb_category_changed(c.id); }
                                 }
                             }
-                            for k[index] in root.key_rows : Rectangle {
-                                border-radius: Theme.radius-tile; background: k-touch.has-hover ? Theme.raise2 : Theme.raise;
-                                border-width: 1px; border-color: root.kb_open_id == k.id ? Theme.accent : Theme.fg.with-alpha(8%);
-                                HorizontalLayout {
-                                    padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px; spacing: 10px; alignment: center;
-                                    Keycap { key: k.caps; }
-                                    Words { text: k.label; color: Theme.fg; font-size: Theme.text-body; horizontal-stretch: 1; }
-                                    WrapNote { text: k.category; color: Theme.mute; font-size: Theme.text-note; }
+                            if root.key_rows.length == 0 : WrapNote { text: root.kb_filter == "" ? "No keybinds found." : "Nothing matches \"" + root.kb_filter + "\"."; }
+                            for row[index] in root.key_rows : VerticalLayout {
+                                if index == 0 || root.key_rows[index - 1].category != row.category : Words {
+                                    height: 32px; text: row.category; font-size: 14px;
                                 }
-                                k-touch := TouchArea { mouse-cursor: pointer; clicked => { root.keybind_select(k.id); } }
-                            }
-                            if root.kb_open_id != "" : Card {
+                                Panel {
+                                    VerticalLayout {
+                                        Rectangle {
+                                            height: max(38px, root.body-size * 2.5);
+                                            background: row-touch.has-hover ? Theme.raise2 : transparent;
+                                            HorizontalLayout {
+                                                padding-left: 14px; padding-right: 14px; spacing: 5px;
+                                                Words { text: row.label; font-size: root.body-size; horizontal-stretch: 1; }
+                                                for cap in row.caps : VerticalLayout { alignment: center; Keycap { key: cap; } }
+                                                Glyph { name: root.kb_open_id == row.id && row.id != "" ? "chevron-up" : "chevron-down"; size: 14px; tint: Theme.mute; }
+                                            }
+                                            row-touch := TouchArea { mouse-cursor: pointer; clicked => { root.keybind_select(row.id); } }
+                                        }
+                            if row.id != "" && root.kb_open_id == row.id : Card {
                                 Words { text: root.kb_open_label; color: Theme.fg; font-size: Theme.text-heading; }
                                 if root.kb_open_command != "" : Text { text: root.kb_open_command; color: Theme.mute; font-family: Theme.mono; font-size: Theme.text-note; wrap: word-wrap; }
                                 HorizontalLayout {
@@ -296,28 +396,34 @@ export component AppWindow inherits Window {
                                 }
                                 WrapNote { text: "Changes apply until you restart BOS or change the keybind again."; color: Theme.mute; font-size: Theme.text-note; }
                             }
-                            if root.status != "" : WrapNote { text: root.status; color: Theme.mute; }
-                        }
-                    }
-                    if root.page == "guides" : ScrollView {
-                        VerticalLayout {
-                            padding-left: max(24px, (parent.width - 720px) / 2); padding-right: max(24px, (parent.width - 720px) / 2); padding-top: 30px; padding-bottom: 30px; spacing: 12px;
-                            Text { text: "Guides"; color: Theme.fg; font-family: Theme.font; font-size: 28px; font-weight: 700; }
-                            WrapNote { text: "Step-by-step help for BOS. Pick a guide to read or act on it."; color: Theme.mute; }
-                            for g[index] in root.guide_list : ListLine {
-                                text: g.title; note: g.category;
-                                clicked => { root.open_guide(g.id); }
+                                    }
+                                }
                             }
                         }
                     }
-                    if root.page == "guide" : ScrollView {
-                        VerticalLayout {
-                            padding-left: max(24px, (parent.width - 720px) / 2); padding-right: max(24px, (parent.width - 720px) / 2); padding-top: 26px; padding-bottom: 30px; spacing: 12px;
-                            HorizontalLayout {
-                                spacing: 8px; alignment: center;
-                                Button { text: "Back"; small: true; clicked => { root.back(); } }
-                                Words { text: root.guide_title; color: Theme.fg; font-size: Theme.text-heading; horizontal-stretch: 1; }
+                    if root.page == "guides" || root.page == "guide" : HorizontalLayout {
+                        ScrollView {
+                            width: 220px;
+                            VerticalLayout {
+                                alignment: start; padding: 10px;
+                                for g[index] in root.guide_list : VerticalLayout {
+                                    if index == 0 || root.guide_list[index - 1].category != g.category : Words {
+                                        height: 34px; text: g.category; color: Theme.mute; font-size: 11px;
+                                    }
+                                    Rectangle {
+                                        border-radius: Theme.radius-chip;
+                                        background: root.guide_id == g.id ? Theme.accent.with-alpha(18%) : guide-touch.has-hover ? Theme.raise : transparent;
+                                        HorizontalLayout { padding: 9px; WrapNote { text: g.title; font-size: 13px; color: Theme.fg; } }
+                                        guide-touch := TouchArea { mouse-cursor: pointer; clicked => { root.open_guide(g.id); } }
+                                    }
+                                }
                             }
+                        }
+                        Rectangle { width: 1px; background: Theme.fg.with-alpha(8%); }
+                        ScrollView {
+                          VerticalLayout {
+                            alignment: start; padding: 28px; spacing: 12px;
+                            WrapNote { text: root.guide_title; font-size: 26px; font-weight: 500; color: Theme.fg; }
                             for b[index] in root.guide_blocks : VerticalLayout {
                                 spacing: 8px;
                                 if b.kind == "action" : HorizontalLayout {
@@ -330,69 +436,107 @@ export component AppWindow inherits Window {
                                 if b.kind == "heading" : Words { text: b.text; color: Theme.fg; font-size: Theme.text-heading; }
                                 if b.kind != "action" && b.kind != "keys" && b.kind != "code" && b.kind != "heading" : WrapNote { text: b.text; color: Theme.fg; font-size: Theme.text-body; }
                             }
-                            if root.status != "" : WrapNote { text: root.status; color: Theme.mute; }
                         }
+                    }
                     }
                     if root.page == "fix" : ScrollView {
                         VerticalLayout {
-                            padding-left: max(24px, (parent.width - 720px) / 2); padding-right: max(24px, (parent.width - 720px) / 2); padding-top: 30px; padding-bottom: 30px; spacing: 12px;
-                            Text { text: "Fix a problem"; color: Theme.fg; font-family: Theme.font; font-size: 28px; font-weight: 700; }
-                            WrapNote { text: "Guided fixes for common problems. Changing a system setting asks first."; color: Theme.mute; }
-                            if root.symptoms.length > 0 : Words { text: "What are you seeing?"; color: Theme.fg; font-size: Theme.text-heading; }
-                            GridLayout {
-                                 spacing: 10px;
-                                for sy[index] in root.symptoms : Rectangle {
-                                    row: (index - Math.mod(index, 2)) / 2; col: Math.mod(index, 2);
-                                    horizontal-stretch: 1; min-height: 70px; border-radius: Theme.radius-card;
-                                    background: sy-touch.has-hover ? Theme.raise2 : Theme.raise;
-                                    border-width: 1px; border-color: Theme.fg.with-alpha(8%);
-                                    VerticalLayout {
-                                        padding: 12px; spacing: 4px;
-                                        Words { text: sy.title; color: Theme.fg; font-size: Theme.text-body; }
-                                        WrapNote { text: sy.summary; color: Theme.mute; font-size: Theme.text-note; }
+                            alignment: start; padding-left: max(32px, (parent.width - 716px) / 2); padding-right: self.padding-left; padding-top: 28px; padding-bottom: 56px; spacing: 16px;
+                            VerticalLayout {
+                                spacing: 4px;
+                                Words { text: "Fix a problem"; font-size: 26px; font-weight: 500; }
+                                WrapNote { text: "Pick what's wrong. Fixes run on this computer; nothing is sent anywhere."; font-size: root.body-size; }
+                            }
+                            Rectangle {
+                                property <int> columns: max(1, floor((self.width + 10px) / 220px));
+                                height: ceil(root.symptoms.length / self.columns) * 96px - 10px;
+                                for sy[index] in root.symptoms : Panel {
+                                    width: (parent.width + 10px) / parent.columns - 10px; height: 86px;
+                                    x: Math.mod(index, parent.columns) * (self.width + 10px);
+                                    y: floor(index / parent.columns) * 96px;
+                                    background: sy.id == root.tree_id ? Theme.accent.with-alpha(18%) : sy-touch.has-hover ? Theme.raise2 : Theme.raise;
+                                    HorizontalLayout {
+                                        padding: 14px; spacing: 12px;
+                                        Glyph { name: sy.id == "audio" ? "volume" : sy.id == "wifi" ? "wifi" : sy.id == "updates" ? "download" : sy.id == "display" ? "monitor" : sy.id == "bluetooth" ? "bluetooth" : sy.id == "other" ? "bug" : "wrench"; size: 20px; tint: Theme.accent; }
+                                        VerticalLayout {
+                                            alignment: center; spacing: 4px;
+                                            Words { text: sy.title; font-size: root.body-size; }
+                                            WrapNote { text: sy.summary; font-size: 12px; }
+                                        }
                                     }
-                                    sy-touch := TouchArea { mouse-cursor: pointer; clicked => { root.symptom_run(sy.id); } }
+                                    sy-touch := TouchArea { mouse-cursor: pointer; clicked => { root.symptom_pick(sy.id, "start"); } }
                                 }
                             }
-                            if root.fixes.length > 0 : Words { text: "Common fixes"; color: Theme.fg; font-size: Theme.text-heading; }
-                            for f[index] in root.fixes : Rectangle {
-                                min-height: 44px; border-radius: Theme.radius-tile; background: Theme.raise;
+                            if root.tree_id != "" : Panel {
+                                VerticalLayout {
+                                    padding: 18px; spacing: 10px;
+                                    WrapNote { text: root.prompt; font-size: 15px; color: Theme.fg; }
+                                    for opt in root.node_options : Button { text: opt.title; clicked => { root.symptom_pick(root.tree_id, opt.id); } }
+                                    HorizontalLayout {
+                                        alignment: start; spacing: 8px;
+                                        if root.node_fix != "" : Button { text: "Run fix"; primary: true; clicked => { root.symptom_run(root.tree_id + "|" + root.node_id); } }
+                                        if root.node_id != "start" : Button { text: "Start over"; clicked => { root.symptom_pick(root.tree_id, "start"); } }
+                                        if root.tree_id == "other" : Button { text: "Open breadbug"; primary: true; clicked => { root.report_problem(); } }
+                                    }
+                                }
+                            }
+                            if root.extra_fixes.length > 0 : FixGroup {
+                                fixes: root.extra_fixes; heading: "ONE-CLICK FIXES"; body-size: root.body-size;
+                                run(id, confirm) => { root.fix_run(id, confirm); }
+                            }
+                            Panel {
                                 HorizontalLayout {
-                                    padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px; spacing: 10px; alignment: center;
+                                    padding: 18px; spacing: 12px;
                                     VerticalLayout {
-                                        spacing: 2px; horizontal-stretch: 1;
-                                        Words { text: f.title; color: Theme.fg; font-size: Theme.text-body; }
-                                        WrapNote { text: f.description; color: Theme.mute; font-size: Theme.text-note; }
+                                        horizontal-stretch: 1; spacing: 3px;
+                                        Words { text: "Still stuck? Report it."; }
+                                        WrapNote { text: "breadbug shows you the full report before anything is sent."; }
                                     }
-                                    Button { text: "Run"; small: true; clicked => { root.fix_run(f.id, f.confirm); } }
+                                    Button { text: "Report a problem"; clicked => { root.report_problem(); } }
                                 }
                             }
-                            if root.status != "" : WrapNote { text: root.status; color: Theme.mute; }
                         }
                     }
-                    if root.page == "setup" : ScrollView {
-                        VerticalLayout {
-                            padding-left: max(24px, (parent.width - 720px) / 2); padding-right: max(24px, (parent.width - 720px) / 2); padding-top: 30px; padding-bottom: 30px; spacing: 12px;
-                            Text { text: "Set up BOS"; color: Theme.fg; font-family: Theme.font; font-size: 28px; font-weight: 700; }
-                            WrapNote { text: "A few steps to make the desktop yours. You can leave and come back at any time."; color: Theme.mute; }
-                            HorizontalLayout {
-                                spacing: 16px; alignment: start;
-                                VerticalLayout {
-                                    width: 180px; spacing: 4px;
-                                    for st[index] in root.setup_items : Rectangle {
-                                        border-radius: Theme.radius-chip;
-                                        background: index == root.setup_step ? Theme.accent.with-alpha(16%) : transparent;
-                                        HorizontalLayout {
-                                            padding: 8px; spacing: 8px; alignment: center;
-                                            Glyph { name: index < root.setup_step ? "check" : "chevron-right"; size: 14px; tint: index == root.setup_step ? Theme.accent : Theme.mute; }
-                                            Words { text: st.title; color: index == root.setup_step ? Theme.fg : Theme.mute; font-size: Theme.text-body; }
-                                        }
-                                        st-touch := TouchArea { mouse-cursor: pointer; clicked => { root.setup_step_changed(index); } }
+                    if root.page == "setup" : HorizontalLayout {
+                        Rectangle {
+                            width: 236px; background: Theme.raise;
+                            VerticalLayout {
+                                padding: 12px; padding-top: 22px; spacing: 2px;
+                                HorizontalLayout {
+                                    height: 54px; padding-left: 10px; spacing: 10px;
+                                    Glyph { name: "home"; size: 24px; tint: Theme.accent; }
+                                    VerticalLayout {
+                                        alignment: start;
+                                        Words { text: "BOS"; font-weight: 500; font-size: 15px; }
+                                        Words { text: "First-time setup"; color: Theme.mute; font-size: 11.5px; }
                                     }
                                 }
+                                for st[index] in root.setup_items : Rectangle {
+                                    height: 36px; border-radius: Theme.radius-chip;
+                                    background: index == root.setup_step ? Theme.accent.with-alpha(18%) : st-touch.has-hover ? Theme.raise2 : transparent;
+                                    HorizontalLayout {
+                                        padding-left: 10px; spacing: 11px;
+                                        Words { text: index < root.setup_step ? "✓" : "" + (index + 1); color: index == root.setup_step ? Theme.accent : Theme.mute; width: 18px; }
+                                        Words { text: st.title; font-size: 13px; }
+                                    }
+                                    st-touch := TouchArea { mouse-cursor: pointer; clicked => { root.setup_step_changed(index); } }
+                                }
+                                Rectangle { vertical-stretch: 1; }
+                                WrapNote { text: "You can skip any step and finish later in Help."; }
+                            }
+                        }
+                        VerticalLayout {
+                            padding: 32px; spacing: 16px;
+                            Words { text: "Step " + (root.setup_step + 1) + " of " + root.setup_count; color: Theme.mute; }
+                            Words { text: root.setup_step == 0 ? "Welcome to BOS" : root.setup_items[root.setup_step].title; font-size: 26px; font-weight: 500; }
+                            ScrollView {
                                 VerticalLayout {
-                                    horizontal-stretch: 1; spacing: 10px;
-                                    if root.setup_step == 0 : WrapNote { text: "Welcome to BOS. This short setup covers your clock, network, updates and a first snapshot."; color: Theme.fg; font-size: Theme.text-body; }
+                                    alignment: start; spacing: 12px;
+                                    if root.setup_step == 0 : VerticalLayout {
+                                        spacing: 12px;
+                                        for b in root.welcome : WrapNote { text: b.text; color: Theme.fg; font-size: b.kind == "heading" ? 18px : root.body-size; }
+                                        WrapNote { text: "These few steps set your clock, get you online and make a safety snapshot. Skip any step, you can finish later from Help."; font-size: root.body-size; }
+                                    }
                                     if root.setup_step == 1 : VerticalLayout {
                                         spacing: 8px;
                                         WrapNote { text: "Pick where you are so the clock and calendar are right. Applying may ask for your password."; color: Theme.fg; }
@@ -416,7 +560,6 @@ export component AppWindow inherits Window {
                                         if !root.snapper : WrapNote { text: "Snapshots are not installed on this machine."; color: Theme.mute; }
                                     }
                                     if root.setup_step == 5 : WrapNote { text: "You are ready. Settings can change everything here later, and the tour shows where things are."; color: Theme.fg; }
-                                    if root.status != "" : WrapNote { text: root.status; color: Theme.mute; }
                                 }
                             }
                             HorizontalLayout {
@@ -428,26 +571,10 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    if root.page == "search" : ScrollView {
-                        VerticalLayout {
-                            padding-left: max(24px, (parent.width - 720px) / 2); padding-right: max(24px, (parent.width - 720px) / 2); padding-top: 30px; padding-bottom: 30px; spacing: 10px;
-                            HorizontalLayout {
-                                spacing: 8px; alignment: center;
-                                Field { text <=> root.query; hint: "Search guides, keybinds and fixes"; horizontal-stretch: 1; edited(text) => { root.search_changed(text); } }
-                                Button { text: "Close"; small: true; clicked => { root.back(); } }
-                            }
-                            for r[index] in root.results : ListLine {
-                                text: r.title; note: r.subtitle; end: r.kind;
-                                clicked => { root.search_open(r.kind, r.target); }
-                            }
-                            if root.results.length == 0 && root.query != "" : WrapNote { text: "No results. Try a shorter word."; color: Theme.mute; }
-                            if root.status != "" : WrapNote { text: root.status; color: Theme.mute; }
-                        }
-                    }
                     if root.page == "settings" : ScrollView {
                         VerticalLayout {
                             padding: 30px; spacing: 12px;
-                            Text { text: "Settings"; color: Theme.fg; font-family: Theme.font; font-size: 28px; font-weight: 700; }
+                            Text { text: "Settings"; color: Theme.fg; font-family: Theme.font; font-size: 26px; font-weight: 500; }
                             WrapNote { text: "Use the Settings window to change appearance, input, sound and system options."; color: Theme.mute; }
                             Button { text: "Open Settings"; primary: true; clicked => { root.open_settings(); } }
                         }
@@ -455,5 +582,82 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    if root.status != "" : Panel {
+        width: min(480px, parent.width - 40px); height: 50px;
+        x: (parent.width - self.width) / 2; y: parent.height - 68px;
+        background: Theme.raise2;
+        HorizontalLayout {
+            padding: 10px; spacing: 10px;
+            Words { text: root.status; horizontal-stretch: 1; }
+            IconButton { icon: "x"; label: "Dismiss"; clicked => { root.status = ""; } }
+        }
+    }
+    if root.search_visible : Rectangle {
+        background: Theme.bg.with-alpha(55%);
+        TouchArea { clicked => { root.close_search(); } }
+        Panel {
+            width: min(760px, parent.width - 48px); height: min(460px, parent.height - 64px);
+            x: (parent.width - self.width) / 2; y: parent.height * 0.10;
+            TouchArea {}
+            VerticalLayout {
+                HorizontalLayout {
+                    padding: 14px; spacing: 10px;
+                    Glyph { name: "search"; size: 18px; tint: Theme.accent; }
+                    Rectangle {
+                        horizontal-stretch: 1; height: 28px;
+                        if root.query == "" : Words { text: "Search guides, keybinds, commands and fixes"; color: Theme.mute; font-size: 15px; }
+                        query-field := TextInput {
+                            init => { root.active-result = 0; self.focus(); }
+                            text <=> root.query; color: Theme.fg; font-family: Theme.font; font-size: 15px; single-line: true;
+                            vertical-alignment: center;
+                            edited => { root.active-result = 0; root.search_changed(self.text); }
+                            accepted => { if root.results.length > 0 { root.search_open(root.results[root.active-result].kind, root.results[root.active-result].target); } }
+                            key-pressed(e) => {
+                                if e.text == Key.DownArrow { root.active-result = min(max(0, root.results.length - 1), root.active-result + 1); return accept; }
+                                if e.text == Key.UpArrow { root.active-result = max(0, root.active-result - 1); return accept; }
+                                return reject;
+                            }
+                        }
+                    }
+                    Keycap { key: "Esc"; }
+                    IconButton { icon: "x"; label: "Close"; clicked => { root.close_search(); } }
+                }
+                Rule {}
+                HorizontalLayout {
+                    ScrollView {
+                        content-y: -max(0px, root.active-result * 42px - self.height + 54px);
+                        VerticalLayout {
+                            alignment: start; padding: 8px;
+                            if root.results.length == 0 : WrapNote { text: "No matches. Try a different word."; }
+                            for r[i] in root.results : Rectangle {
+                                height: 42px; border-radius: Theme.radius-chip;
+                                background: root.active-result == i ? Theme.accent.with-alpha(18%) : hit.has-hover ? Theme.raise2 : transparent;
+                                HorizontalLayout {
+                                    padding-left: 10px; padding-right: 10px; spacing: 10px;
+                                    Words { text: r.title; horizontal-stretch: 1; }
+                                    Words { text: r.kind; font-size: 11px; color: Theme.mute; }
+                                }
+                                hit := TouchArea { mouse-cursor: pointer; clicked => { root.search_open(r.kind, r.target); } }
+                            }
+                        }
+                    }
+                    if root.results.length > 0 : preview := Rectangle {
+                        width: parent.width * 0.42; background: Theme.bg;
+                        property <SearchRow> entry: root.results[root.active-result];
+                        VerticalLayout {
+                            padding: 18px; spacing: 10px; alignment: start;
+                            Words { color: Theme.mute; font-size: 11px; font-weight: 500; letter-spacing: 1.1px; text: preview.entry.kind.to-uppercase(); }
+                            WrapNote { text: preview.entry.title; font-size: 16px; color: Theme.fg; }
+                            WrapNote { text: preview.entry.subtitle; }
+                            Button {
+                                text: preview.entry.kind == "guide" ? "Read guide" : preview.entry.kind == "keybind" ? "Show in Keybinds" : preview.entry.kind == "fix" ? "Run fix" : preview.entry.kind == "symptom" ? "Start" : "Open";
+                                primary: true; clicked => { root.search_open(preview.entry.kind, preview.entry.target); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     }
 }

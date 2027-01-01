@@ -1,7 +1,7 @@
-//! `--screenshot <view> --output <png>`: show the page, capture it with grim.
+//! `--screenshot <view> --output <png>`: render the requested window to PNG.
 
 use bread_utils::screenshot_cli::{validate_pair, DEFAULT_HEIGHT, DEFAULT_WIDTH};
-use breadhelp_core::services::breadd;
+use slint::ComponentHandle;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -69,36 +69,32 @@ pub fn parse(args: &[String]) -> Option<ScreenshotRequest> {
 }
 
 pub fn run(window: AppWindow, req: ScreenshotRequest) {
-    let _ = breadd::APP_ID;
-    use slint::ComponentHandle;
-    crate::ui::show_page(&window, &req.view);
-    window.show().expect("show");
-    std::thread::sleep(Duration::from_millis(2000));
-    match capture(req.width as i32, req.height as i32, &req.output) {
-        Ok(()) => std::process::exit(0),
-        Err(e) => {
+    window
+        .window()
+        .set_size(slint::LogicalSize::new(req.width as f32, req.height as f32));
+    let weak = window.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(350), move || {
+        let window = weak.unwrap();
+        if let Err(e) = capture(&window, &req.output) {
             eprintln!("breadhelp: screenshot capture failed: {e}");
             std::process::exit(1);
         }
-    }
+        slint::quit_event_loop().unwrap();
+    });
+    window.run().expect("show screenshot window");
 }
 
-fn capture(w: i32, h: i32, out: &Path) -> anyhow::Result<()> {
+fn capture(window: &AppWindow, out: &Path) -> anyhow::Result<()> {
     if let Some(parent) = out.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let out_str = out
-        .to_str()
-        .ok_or_else(|| anyhow::anyhow!("output path is not valid UTF-8"))?;
-    let geometry = format!("0,0 {w}x{h}");
-    let result =
-        bread_utils::proc::run("grim", &["-g", &geometry, out_str], Duration::from_secs(5));
-    if !result.success {
-        anyhow::bail!(
-            "grim failed for geometry {geometry}: {}",
-            result.stderr.trim()
-        );
-    }
+    let pixels = window.window().take_snapshot()?;
+    let mut encoder =
+        png::Encoder::new(std::fs::File::create(out)?, pixels.width(), pixels.height());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()?
+        .write_image_data(pixels.as_bytes())?;
     Ok(())
 }
 

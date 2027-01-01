@@ -60,12 +60,15 @@ pub fn main() {
     }
     let window = AppWindow::new().expect("breadhelp: failed to start the help window");
     let _look = look::follow(&window);
-    ui::init(&window, &initial_page);
-    window::presence_started();
+    ui::init(
+        &window,
+        screenshot_req.as_ref().map_or(&initial_page, |r| &r.view),
+    );
     if let Some(req) = screenshot_req {
         screenshot::run(window, req);
         return;
     }
+    window::presence_started();
     window
         .run()
         .expect("breadhelp: failed to run the help window");

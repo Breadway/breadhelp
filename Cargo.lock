@@ -582,6 +582,7 @@ dependencies = [
  "bread-ui",
  "bread-utils",
  "breadhelp-core",
+ "png",
  "serde",
  "serde_json",
  "slint",
