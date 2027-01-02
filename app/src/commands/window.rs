@@ -158,6 +158,19 @@ fn initial_of(place: &Place) -> Option<String> {
     }
 }
 
+fn reopened_place(place: &Place) -> Option<String> {
+    let initial = initial_of(place)?;
+    if let Some(target) = initial.strip_prefix("guide:") {
+        let mut parts = target.splitn(2, '|');
+        let category = parts.next().unwrap_or("");
+        let id = parts.next().unwrap_or("");
+        if !super::content::has_guide(category, id) {
+            return Some("guides".into());
+        }
+    }
+    Some(initial)
+}
+
 /// What to open after a crash, if this is a crash recovery.
 pub fn resume_place() -> Option<String> {
     if !resumed() {
@@ -165,7 +178,7 @@ pub fn resume_place() -> Option<String> {
     }
     let text = std::fs::read_to_string(session_path()?).ok()?;
     let place: Place = serde_json::from_str(&text).ok()?;
-    initial_of(&place)
+    reopened_place(&place)
 }
 
 /// Keep where the window is, so a crash can open it there again.
@@ -210,6 +223,20 @@ mod place_tests {
             initial_of(&place_of("fix", None).unwrap()).as_deref(),
             Some("fix")
         );
+    }
+
+    #[test]
+    fn a_removed_guide_falls_back_to_the_guides_page() {
+        let stale = Place {
+            page: "guide".into(),
+            guide: Some("removed|guide".into()),
+        };
+        assert_eq!(reopened_place(&stale).as_deref(), Some("guides"));
+        let malformed = Place {
+            page: "guide".into(),
+            guide: Some("no-separator".into()),
+        };
+        assert_eq!(reopened_place(&malformed).as_deref(), Some("guides"));
     }
 
     #[test]

@@ -36,6 +36,11 @@ pub fn list_guides() -> Vec<GuideSummary> {
         .collect()
 }
 
+/// Whether a guide is still in the installed content.
+pub fn has_guide(category: &str, id: &str) -> bool {
+    ContentStore::load().guide(category, id).is_some()
+}
+
 /// `getting-started` -> `Getting started`.
 pub fn category_title(id: &str) -> String {
     let words = id.replace('-', " ");

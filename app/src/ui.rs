@@ -315,12 +315,18 @@ pub fn init(w: &AppWindow, initial: &str, remember: bool) {
     }
     let page = match initial {
         "" => "home",
+        p if p.starts_with("guide:") => "guides",
         p => p,
     };
     open_page(w, &state, page);
     bind_controls(w, state.clone());
-    if initial.starts_with("guide:") {
-        open_guide_ui(w, &state, initial.trim_start_matches("guide:"));
+    if let Some(target) = initial.strip_prefix("guide:") {
+        let mut parts = target.splitn(2, '|');
+        let category = parts.next().unwrap_or("");
+        let id = parts.next().unwrap_or("");
+        if content::has_guide(category, id) {
+            open_guide_ui(w, &state, target);
+        }
     }
     let weak = w.as_weak();
     let st = state.clone();
