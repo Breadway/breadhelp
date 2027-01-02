@@ -47,9 +47,14 @@ pub fn main() {
     }
     let screenshot_req = screenshot::parse(&args);
     let setup_needed = breadhelp_core::setup::needs_setup();
-    let initial_page = launch_page(&parsed, setup_needed)
+    let mut initial_page = launch_page(&parsed, setup_needed)
         .unwrap_or("keybinds")
         .to_string();
+    if screenshot_req.is_none() && !parsed.autostart && parsed.page.is_none() {
+        if let Some(saved) = window::resume_place() {
+            initial_page = saved;
+        }
+    }
     if parsed.autostart && initial_page == "home" { /* not used */ }
     if parsed.autostart
         && parsed.page.is_none()
@@ -63,6 +68,7 @@ pub fn main() {
     ui::init(
         &window,
         screenshot_req.as_ref().map_or(&initial_page, |r| &r.view),
+        screenshot_req.is_none(),
     );
     if let Some(req) = screenshot_req {
         screenshot::run(window, req);

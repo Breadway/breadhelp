@@ -107,3 +107,148 @@ pub fn close_requested(show_tour: bool) {
         presence_ended();
     }
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct Place {
+    page: String,
+    #[serde(default)]
+    guide: Option<String>,
+}
+
+fn resumed() -> bool {
+    std::env::var_os("KNEAD_RESUME").is_some_and(|value| value == "1")
+}
+
+fn state_dir() -> Option<PathBuf> {
+    let absolute = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    absolute("XDG_STATE_HOME").or_else(|| Some(absolute("HOME")?.join(".local/state")))
+}
+
+fn session_path() -> Option<PathBuf> {
+    Some(state_dir()?.join("breadhelp/session.json"))
+}
+
+fn place_of(page: &str, guide: Option<&str>) -> Option<Place> {
+    match page {
+        "guide" => guide.filter(|id| !id.is_empty()).map(|id| Place {
+            page: "guide".into(),
+            guide: Some(id.into()),
+        }),
+        "home" | "keybinds" | "guides" | "fix" | "setup" => Some(Place {
+            page: page.into(),
+            guide: None,
+        }),
+        _ => None,
+    }
+}
+
+fn initial_of(place: &Place) -> Option<String> {
+    match place.page.as_str() {
+        "guide" => place
+            .guide
+            .as_ref()
+            .filter(|id| !id.is_empty())
+            .map(|id| format!("guide:{id}")),
+        "home" | "keybinds" | "guides" | "fix" | "setup" => Some(place.page.clone()),
+        _ => None,
+    }
+}
+
+fn reopened_place(place: &Place) -> Option<String> {
+    let initial = initial_of(place)?;
+    if let Some(target) = initial.strip_prefix("guide:") {
+        let mut parts = target.splitn(2, '|');
+        let category = parts.next().unwrap_or("");
+        let id = parts.next().unwrap_or("");
+        if !super::content::has_guide(category, id) {
+            return Some("guides".into());
+        }
+    }
+    Some(initial)
+}
+
+/// What to open after a crash, if this is a crash recovery.
+pub fn resume_place() -> Option<String> {
+    if !resumed() {
+        return None;
+    }
+    let text = std::fs::read_to_string(session_path()?).ok()?;
+    let place: Place = serde_json::from_str(&text).ok()?;
+    reopened_place(&place)
+}
+
+/// Keep where the window is, so a crash can open it there again.
+pub fn remember_place(page: &str, guide: Option<&str>) {
+    let Some(place) = place_of(page, guide) else {
+        return;
+    };
+    let Some(path) = session_path() else {
+        return;
+    };
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    let done = (|| -> std::io::Result<()> {
+        std::fs::create_dir_all(parent)?;
+        let bytes = serde_json::to_vec(&place).map_err(std::io::Error::other)?;
+        let temporary = parent.join(format!("session-{}.tmp", std::process::id()));
+        std::fs::write(&temporary, bytes)?;
+        if let Err(error) = std::fs::rename(&temporary, &path) {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(error);
+        }
+        Ok(())
+    })();
+    if let Err(error) = done {
+        eprintln!("breadhelp: could not save the open page: {error}");
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+
+    #[test]
+    fn a_place_is_kept_and_restored() {
+        let guide = place_of("guide", Some("basics|wifi")).unwrap();
+        assert_eq!(initial_of(&guide).as_deref(), Some("guide:basics|wifi"));
+        let text = serde_json::to_string(&guide).unwrap();
+        let back: Place = serde_json::from_str(&text).unwrap();
+        assert_eq!(initial_of(&back), initial_of(&guide));
+        assert_eq!(
+            initial_of(&place_of("fix", None).unwrap()).as_deref(),
+            Some("fix")
+        );
+    }
+
+    #[test]
+    fn a_removed_guide_falls_back_to_the_guides_page() {
+        let stale = Place {
+            page: "guide".into(),
+            guide: Some("removed|guide".into()),
+        };
+        assert_eq!(reopened_place(&stale).as_deref(), Some("guides"));
+        let malformed = Place {
+            page: "guide".into(),
+            guide: Some("no-separator".into()),
+        };
+        assert_eq!(reopened_place(&malformed).as_deref(), Some("guides"));
+    }
+
+    #[test]
+    fn unknown_or_empty_places_are_not_kept() {
+        assert_eq!(place_of("guide", None), None);
+        assert_eq!(place_of("guide", Some("")), None);
+        assert_eq!(place_of("guide:basics|wifi", None), None);
+        assert_eq!(place_of("unknown", None), None);
+        let bad = Place {
+            page: "unknown".into(),
+            guide: None,
+        };
+        assert_eq!(initial_of(&bad), None);
+    }
+}
