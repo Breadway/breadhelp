@@ -18,6 +18,8 @@ struct UiState {
     simplified: bool,
     guide: Option<(String, String)>,
     armed_fix: Option<String>,
+    /// False for a screenshot run, which must not change the saved page.
+    remember: bool,
 }
 
 fn guides_rows() -> Vec<GuideRow> {
@@ -41,7 +43,10 @@ fn refresh_guides(w: &AppWindow) {
 fn open_guide_ui(w: &AppWindow, state: &Rc<RefCell<UiState>>, target: &str) {
     let mut it = target.splitn(2, '|');
     let (cat, id) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
-    let simplified = state.borrow().simplified;
+    let (simplified, remember) = {
+        let state = state.borrow();
+        (state.simplified, state.remember)
+    };
     let Some(g) = content::get_guide(cat.into(), id.into(), simplified) else {
         w.set_status(s("Guide not found"));
         return;
@@ -52,6 +57,9 @@ fn open_guide_ui(w: &AppWindow, state: &Rc<RefCell<UiState>>, target: &str) {
     w.set_guide_id(s(target));
     w.set_page(s("guide"));
     state.borrow_mut().guide = Some((cat.into(), id.into()));
+    if remember {
+        window::remember_place("guide", Some(target));
+    }
 }
 
 fn guide_blocks(source: Vec<content::BlockView>) -> Vec<GuideBlock> {
@@ -225,6 +233,9 @@ fn open_page(w: &AppWindow, state: &Rc<RefCell<UiState>>, page: &str) {
     w.set_setup_needed(prefs.setup_needed);
     w.set_mode(s(prefs.mode));
     state.borrow_mut().simplified = matches!(w.get_mode().as_str(), "dad" | "beginner");
+    if state.borrow().remember {
+        window::remember_place(page, None);
+    }
     if page == "guides" {
         if w.get_guide_id().is_empty() {
             if let Some(g) = guides_rows().first() {
@@ -236,8 +247,9 @@ fn open_page(w: &AppWindow, state: &Rc<RefCell<UiState>>, page: &str) {
     }
 }
 
-pub fn init(w: &AppWindow, initial: &str) {
+pub fn init(w: &AppWindow, initial: &str, remember: bool) {
     let state = Rc::new(RefCell::new(UiState::default()));
+    state.borrow_mut().remember = remember;
     w.set_nav(ModelRc::new(VecModel::from(vec![
         NavItem {
             id: s("home"),
