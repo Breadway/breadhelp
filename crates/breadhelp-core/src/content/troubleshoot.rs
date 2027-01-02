@@ -57,6 +57,16 @@ fn insert_tree(
 ) {
     match toml::from_str::<SymptomTree>(text) {
         Ok(mut tree) => {
+            // Older overrides supply the steps but lack card copy. Keep the
+            // lower-priority labels without replacing any local nodes.
+            if let Some(base) = out.get(stem) {
+                if tree.title.is_empty() {
+                    tree.title.clone_from(&base.title);
+                }
+                if tree.summary.is_empty() {
+                    tree.summary.clone_from(&base.summary);
+                }
+            }
             if tree.title.is_empty() {
                 // Content older than the title field: "no-sound" -> "No sound".
                 let words = stem.replace('-', " ");
@@ -129,6 +139,27 @@ pub fn load_all() -> std::collections::BTreeMap<String, SymptomTree> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_override_keeps_card_copy_and_uses_local_steps() {
+        let mut trees = std::collections::BTreeMap::new();
+        insert_tree(
+            "audio",
+            "title='Sound'\nsummary='No sound'",
+            "base",
+            &mut trees,
+        );
+        insert_tree(
+            "audio",
+            "[[node]]\nid='start'\nprompt='Local step'",
+            "local",
+            &mut trees,
+        );
+        let tree = &trees["audio"];
+        assert_eq!(tree.title, "Sound");
+        assert_eq!(tree.summary, "No sound");
+        assert_eq!(tree.node("start").unwrap().prompt, "Local step");
+    }
 
     #[test]
     fn embedded_trees_exist_without_a_content_checkout() {

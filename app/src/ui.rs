@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::commands::{actions, content, setup, window};
 use crate::{
@@ -55,40 +55,44 @@ fn open_guide_ui(w: &AppWindow, state: &Rc<RefCell<UiState>>, target: &str) {
 }
 
 fn guide_blocks(source: Vec<content::BlockView>) -> Vec<GuideBlock> {
+    use content::SpanView;
     let mut blocks = Vec::new();
     for b in source {
-        let kind = b.kind.to_string();
-        if b.spans.is_empty() {
-            blocks.push(GuideBlock {
-                kind: s(kind),
-                text: s(""),
-                action_id: s(""),
-                action_label: s(""),
-            });
-            continue;
-        }
-        for sp in b.spans {
-            use crate::commands::content::SpanView;
-            match sp {
-                SpanView::Text { runs } => blocks.push(GuideBlock {
-                    kind: s(kind.clone()),
-                    text: s(runs.into_iter().map(|r| r.text).collect::<String>()),
-                    action_id: s(""),
-                    action_label: s(""),
-                }),
-                SpanView::Keys { caps } => blocks.push(GuideBlock {
-                    kind: s("heading"),
-                    text: s(caps.join(" + ")),
-                    action_id: s(""),
-                    action_label: s(""),
-                }),
-                SpanView::Action { label, action } => blocks.push(GuideBlock {
-                    kind: s("action"),
-                    text: s(label.clone()),
-                    action_id: s(action.to_string()),
-                    action_label: s(label),
-                }),
+        let mut line = GuideBlock {
+            kind: s(b.kind),
+            ..Default::default()
+        };
+        for span in b.spans {
+            match span {
+                SpanView::Text { runs } => {
+                    for run in runs {
+                        line.text.push_str(&run.text);
+                    }
+                }
+                SpanView::Keys { caps } if line.text.is_empty() && line.caps.row_count() == 0 => {
+                    line.caps =
+                        ModelRc::new(VecModel::from(caps.into_iter().map(s).collect::<Vec<_>>()));
+                }
+                SpanView::Keys { caps } => line.text.push_str(&caps.join(" + ")),
+                SpanView::Action { label, action } => {
+                    if !line.text.is_empty() || line.caps.row_count() > 0 {
+                        blocks.push(line);
+                    }
+                    blocks.push(GuideBlock {
+                        kind: s("action"),
+                        action_id: s(action.to_string()),
+                        action_label: s(label),
+                        ..Default::default()
+                    });
+                    line = GuideBlock {
+                        kind: s(b.kind),
+                        ..Default::default()
+                    };
+                }
             }
+        }
+        if !line.text.is_empty() || line.caps.row_count() > 0 {
+            blocks.push(line);
         }
     }
     blocks
@@ -583,7 +587,13 @@ pub fn init(w: &AppWindow, initial: &str) {
 }
 
 fn refresh_keys(w: &AppWindow) {
-    let kb = content::keybinds_view(&breadhelp_core::content::keybinds::load());
+    let mut kb = content::keybinds_view(&breadhelp_core::content::keybinds::load());
+    kb.rows.sort_by_key(|r| {
+        kb.categories
+            .iter()
+            .position(|c| c.id == r.category)
+            .unwrap_or(usize::MAX)
+    });
     let cats: Vec<KeyCategory> = vec![KeyCategory {
         id: s("all"),
         title: s("All"),

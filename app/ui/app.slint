@@ -5,7 +5,7 @@ export { Theme } from "@bread-ui/theme.slint";
 export struct NavItem { id: string, label: string, icon: string, hint: string }
 export struct HomeTile { id: string, title: string, subtitle: string, icon: string }
 export struct GuideRow { id: string, title: string, category: string }
-export struct GuideBlock { kind: string, text: string, action_id: string, action_label: string }
+export struct GuideBlock { caps: [string], kind: string, text: string, action_id: string, action_label: string }
 export struct KeyRow { id: string, caps: [string], label: string, category: string, tryable: bool }
 export struct KeyCategory { id: string, title: string }
 export struct FixRow { id: string, title: string, description: string, confirm: bool }
@@ -23,6 +23,23 @@ component Panel inherits Rectangle {
 component Rule inherits Rectangle {
     height: 1px;
     background: Theme.fg.with-alpha(8%);
+}
+
+component ArticleLine inherits HorizontalLayout {
+    in property <GuideBlock> block;
+    in property <length> body-size;
+    spacing: 8px;
+    padding-top: block.kind == "heading" ? 8px : 0px;
+    if block.caps.length > 0 : HorizontalLayout {
+        spacing: 4px;
+        for cap in root.block.caps : VerticalLayout { alignment: center; Keycap { key: cap; } }
+    }
+    WrapNote {
+        horizontal-stretch: 1;
+        text: root.block.text;
+        color: Theme.fg;
+        font-size: root.block.kind == "heading" ? 18px : root.body-size;
+    }
 }
 
 component FixGroup inherits Panel {
@@ -176,6 +193,9 @@ export component AppWindow inherits Window {
     callback setup_finish();
     callback dismiss_fix();
 
+    pure function result-kind(kind: string) -> string {
+        return kind == "keybind" ? "Keybind" : kind == "symptom" ? "Troubleshooting" : kind == "guide" ? "Guide" : kind == "fix" ? "Fix" : "Command";
+    }
     public pure function mode_label(m: string) -> string {
         return m == "beginner" ? "Beginner" : m == "dad" ? "Larger text" : m == "compact" ? "Compact" : "Normal";
     }
@@ -242,7 +262,7 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 spacing: 2px; horizontal-stretch: 1;
                                 WrapNote { text: "Keep ready in the background"; font-size: 12.5px; color: Theme.fg; }
-                                WrapNote { text: "Faster to open, uses about 200 MB"; font-size: 11px; }
+                                WrapNote { text: "Faster to open, uses about 200 MB"; font-size: 11px; }
                             }
                         }
                         TouchArea { mouse-cursor: pointer; clicked => { root.set_resident(!root.resident); } }
@@ -356,6 +376,7 @@ export component AppWindow inherits Window {
                                 edited(text) => { root.kb_filter_changed(text); }
                             }
                             if root.kb_categories.length > 0 : HorizontalLayout {
+                                alignment: start;
                                 spacing: 6px;
                                 for c[index] in root.kb_categories : Button {
                                     text: c.title; small: true; primary: root.kb_category == c.id;
@@ -365,7 +386,7 @@ export component AppWindow inherits Window {
                             if root.key_rows.length == 0 : WrapNote { text: root.kb_filter == "" ? "No keybinds found." : "Nothing matches \"" + root.kb_filter + "\"."; }
                             for row[index] in root.key_rows : VerticalLayout {
                                 if index == 0 || root.key_rows[index - 1].category != row.category : Words {
-                                    height: 32px; text: row.category; font-size: 14px;
+                                    height: 32px; text: row.category.to-uppercase(); font-size: 11px; color: Theme.mute; letter-spacing: 1px;
                                 }
                                 Panel {
                                     VerticalLayout {
@@ -376,26 +397,26 @@ export component AppWindow inherits Window {
                                                 padding-left: 14px; padding-right: 14px; spacing: 5px;
                                                 Words { text: row.label; font-size: root.body-size; horizontal-stretch: 1; }
                                                 for cap in row.caps : VerticalLayout { alignment: center; Keycap { key: cap; } }
-                                                Glyph { name: root.kb_open_id == row.id && row.id != "" ? "chevron-up" : "chevron-down"; size: 14px; tint: Theme.mute; }
+                                                if row.id != "" : VerticalLayout { alignment: center; Glyph { name: root.kb_open_id == row.id ? "chevron-up" : "chevron-down"; size: 14px; tint: Theme.mute; } }
                                             }
                                             row-touch := TouchArea { mouse-cursor: pointer; clicked => { root.keybind_select(row.id); } }
                                         }
-                            if row.id != "" && root.kb_open_id == row.id : Card {
-                                Words { text: root.kb_open_label; color: Theme.fg; font-size: Theme.text-heading; }
-                                if root.kb_open_command != "" : Text { text: root.kb_open_command; color: Theme.mute; font-family: Theme.mono; font-size: Theme.text-note; wrap: word-wrap; }
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    if root.kb_open_can_try : Button { text: "Try it"; small: true; clicked => { root.keybind_try(root.kb_open_id); } }
-                                    if root.kb_open_can_rebind : Field {
-                                        text <=> root.kb_rebind; hint: "Press keys or type a combo";
-                                    }
-                                    if root.kb_open_can_rebind : Button {
-                                        text: "Apply"; small: true; primary: true;
-                                        clicked => { root.keybind_apply(root.kb_open_id, root.kb_rebind); }
-                                    }
-                                }
-                                WrapNote { text: "Changes apply until you restart BOS or change the keybind again."; color: Theme.mute; font-size: Theme.text-note; }
-                            }
+                                        if row.id != "" && root.kb_open_id == row.id : Card {
+                                            Words { text: root.kb_open_label; color: Theme.fg; font-size: Theme.text-heading; }
+                                            if root.kb_open_command != "" : Text { text: root.kb_open_command; color: Theme.mute; font-family: Theme.mono; font-size: Theme.text-note; wrap: word-wrap; }
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                if root.kb_open_can_try : Button { text: "Try it"; small: true; clicked => { root.keybind_try(root.kb_open_id); } }
+                                                if root.kb_open_can_rebind : Field {
+                                                    text <=> root.kb_rebind; hint: "Press keys or type a combo";
+                                                }
+                                                if root.kb_open_can_rebind : Button {
+                                                    text: "Apply"; small: true; primary: true;
+                                                    clicked => { root.keybind_apply(root.kb_open_id, root.kb_rebind); }
+                                                }
+                                            }
+                                            WrapNote { text: "Changes apply until you restart BOS or change the keybind again."; color: Theme.mute; font-size: Theme.text-note; }
+                                        }
                                     }
                                 }
                             }
@@ -424,20 +445,15 @@ export component AppWindow inherits Window {
                           VerticalLayout {
                             alignment: start; padding: 28px; spacing: 12px;
                             WrapNote { text: root.guide_title; font-size: 26px; font-weight: 500; color: Theme.fg; }
-                            for b[index] in root.guide_blocks : VerticalLayout {
-                                spacing: 8px;
-                                if b.kind == "action" : HorizontalLayout {
-                                    spacing: 8px;
-                                    WrapNote { text: b.text; horizontal-stretch: 1; color: Theme.fg; }
-                                    Button { text: b.action_label; small: true; primary: true; clicked => { root.guide_action(b.action_id); } }
+                                for b in root.guide_blocks : VerticalLayout {
+                                    if b.kind == "action" : HorizontalLayout {
+                                        alignment: start;
+                                        Button { text: b.action_label; primary: true; clicked => { root.guide_action(b.action_id.to-float()); } }
+                                    }
+                                    if b.kind != "action" : ArticleLine { block: b; body-size: root.body-size; }
                                 }
-                                if b.kind == "keys" : Keycap { key: b.text; }
-                                if b.kind == "code" : Text { text: b.text; color: Theme.fg; font-family: Theme.mono; font-size: Theme.text-note; wrap: word-wrap; }
-                                if b.kind == "heading" : Words { text: b.text; color: Theme.fg; font-size: Theme.text-heading; }
-                                if b.kind != "action" && b.kind != "keys" && b.kind != "code" && b.kind != "heading" : WrapNote { text: b.text; color: Theme.fg; font-size: Theme.text-body; }
                             }
                         }
-                    }
                     }
                     if root.page == "fix" : ScrollView {
                         VerticalLayout {
@@ -457,9 +473,9 @@ export component AppWindow inherits Window {
                                     background: sy.id == root.tree_id ? Theme.accent.with-alpha(18%) : sy-touch.has-hover ? Theme.raise2 : Theme.raise;
                                     HorizontalLayout {
                                         padding: 14px; spacing: 12px;
-                                        Glyph { name: sy.id == "audio" ? "volume" : sy.id == "wifi" ? "wifi" : sy.id == "updates" ? "download" : sy.id == "display" ? "monitor" : sy.id == "bluetooth" ? "bluetooth" : sy.id == "other" ? "bug" : "wrench"; size: 20px; tint: Theme.accent; }
+                                        Glyph { name: sy.id == "no-sound" || sy.id == "audio" ? "volume" : sy.id == "wifi-wont-connect" || sy.id == "wifi" ? "wifi" : sy.id == "updates" ? "download" : sy.id == "display" ? "monitor" : sy.id == "bluetooth" ? "bluetooth" : sy.id == "other" ? "bug" : "wrench"; size: 20px; tint: Theme.accent; }
                                         VerticalLayout {
-                                            alignment: center; spacing: 4px;
+                                            alignment: start; spacing: 4px; padding-top: 2px;
                                             Words { text: sy.title; font-size: root.body-size; }
                                             WrapNote { text: sy.summary; font-size: 12px; }
                                         }
@@ -534,7 +550,9 @@ export component AppWindow inherits Window {
                                     alignment: start; spacing: 12px;
                                     if root.setup_step == 0 : VerticalLayout {
                                         spacing: 12px;
-                                        for b in root.welcome : WrapNote { text: b.text; color: Theme.fg; font-size: b.kind == "heading" ? 18px : root.body-size; }
+                                        for b in root.welcome : VerticalLayout {
+                                            if b.kind != "action" : ArticleLine { block: b; body-size: root.body-size; }
+                                        }
                                         WrapNote { text: "These few steps set your clock, get you online and make a safety snapshot. Skip any step, you can finish later from Help."; font-size: root.body-size; }
                                     }
                                     if root.setup_step == 1 : VerticalLayout {
@@ -597,15 +615,15 @@ export component AppWindow inherits Window {
         TouchArea { clicked => { root.close_search(); } }
         Panel {
             width: min(760px, parent.width - 48px); height: min(460px, parent.height - 64px);
-            x: (parent.width - self.width) / 2; y: parent.height * 0.10;
+            x: (parent.width - self.width) / 2; y: min(parent.height * 0.10, (parent.height - self.height) / 2); clip: true;
             TouchArea {}
             VerticalLayout {
                 HorizontalLayout {
                     padding: 14px; spacing: 10px;
-                    Glyph { name: "search"; size: 18px; tint: Theme.accent; }
+                    VerticalLayout { alignment: center; Glyph { name: "search"; size: 18px; tint: Theme.accent; } }
                     Rectangle {
                         horizontal-stretch: 1; height: 28px;
-                        if root.query == "" : Words { text: "Search guides, keybinds, commands and fixes"; color: Theme.mute; font-size: 15px; }
+                        if root.query == "" : Words { x: 3px; width: parent.width - 3px; height: parent.height; vertical-alignment: center; overflow: elide; text: "Search guides, keybinds, commands and fixes"; color: Theme.mute; font-size: 15px; }
                         query-field := TextInput {
                             init => { root.active-result = 0; self.focus(); }
                             text <=> root.query; color: Theme.fg; font-family: Theme.font; font-size: 15px; single-line: true;
@@ -619,7 +637,7 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    Keycap { key: "Esc"; }
+                    VerticalLayout { alignment: center; Keycap { key: "Esc"; } }
                     IconButton { icon: "x"; label: "Close"; clicked => { root.close_search(); } }
                 }
                 Rule {}
@@ -635,7 +653,7 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     padding-left: 10px; padding-right: 10px; spacing: 10px;
                                     Words { text: r.title; horizontal-stretch: 1; }
-                                    Words { text: r.kind; font-size: 11px; color: Theme.mute; }
+                                    Words { text: root.result-kind(r.kind); font-size: 11px; color: Theme.mute; }
                                 }
                                 hit := TouchArea { mouse-cursor: pointer; clicked => { root.search_open(r.kind, r.target); } }
                             }
@@ -646,7 +664,7 @@ export component AppWindow inherits Window {
                         property <SearchRow> entry: root.results[root.active-result];
                         VerticalLayout {
                             padding: 18px; spacing: 10px; alignment: start;
-                            Words { color: Theme.mute; font-size: 11px; font-weight: 500; letter-spacing: 1.1px; text: preview.entry.kind.to-uppercase(); }
+                            Words { color: Theme.mute; font-size: 11px; font-weight: 500; letter-spacing: 1.1px; text: root.result-kind(preview.entry.kind).to-uppercase(); }
                             WrapNote { text: preview.entry.title; font-size: 16px; color: Theme.fg; }
                             WrapNote { text: preview.entry.subtitle; }
                             Button {
